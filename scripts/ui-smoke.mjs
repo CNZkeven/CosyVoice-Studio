@@ -280,6 +280,30 @@ const csvPreview = csvFiles.length ? (() => {
   };
 })() : null;
 
+// ---- exported flag: badge + export-status filter ----
+// Exporting a side-car marks every exported row, which is what the "未导出"
+// filter is for ("what have I not backed up yet?").
+const exportMarks = await evaluate(`(() => ({
+  badges: document.querySelectorAll('.hist-exported').length,
+  sub: document.querySelector('.hist-sub')?.textContent || '',
+}))()`);
+await setSelectByLabel('按导出状态筛选', 'pending');
+await sleep(400);
+const byExpPending = await evaluate(`(() => ({
+  rows: document.querySelectorAll('.hist-row').length,
+  emptyTip: [...document.querySelectorAll('.hist-wrap .empty-tip')].map((e) => e.textContent.trim()),
+  resetBtn: !!document.querySelector('.hist-wrap .empty-tip .cs-ghost'),
+}))()`);
+await setSelectByLabel('按导出状态筛选', 'done');
+await sleep(400);
+const byExpDone = await evaluate(`(() => ({
+  rows: document.querySelectorAll('.hist-row').length,
+  texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
+}))()`);
+const shotExported = await shot('08-history-exported.png');
+await setSelectByLabel('按导出状态筛选', 'all');
+await sleep(300);
+
 // same menu, JSON branch
 await evaluate(`(() => { document.querySelector('.hist-export-wrap .cs-ghost').click(); return true; })()`, true);
 await sleep(250);
@@ -326,6 +350,35 @@ await evaluate(`(() => {
 await sleep(700);
 const shotDark = await shot('04-history-dark.png');
 
-const report = { navInfo, beforePlay, playing, afterPlay, drawer, filtered, filterUi, byVoice, byRange, byChip, menu, csvExport, csvPreview, jsonPreview, wavPreview, exportLabel, exportResult, shots: [shotList, shotPlay, shotDrawer, shotFilters, shotMenu, shotExport, shotDark], seed };
+// ---- robustness: localStorage is user-writable, so history must survive junk ----
+// A row without `chips` used to throw inside the render and blank the whole page.
+await evaluate(`(() => {
+  localStorage.setItem('cosy-studio-history', JSON.stringify([
+    { id: 'h_bad1', text: '缺少 chips 的旧记录', createdAt: Date.now(), voiceName: '残留音色' },
+    null,
+    42,
+    { id: 'h_bad2' },
+    { id: 'h_good', text: '唯一合法记录', chips: ['平静'], duration: 5, createdAt: Date.now(), hue: 'abc', art: 'nope', exportedAt: 'x' },
+  ]));
+  return true;
+})()`);
+await send('Page.reload');
+await sleep(2200);
+await evaluate(`(() => {
+  const btn = [...document.querySelectorAll('.cs-nav-item')].find((b) => b.textContent.includes('合成历史'));
+  btn?.click();
+  return true;
+})()`, true);
+await sleep(700);
+const afterCorrupt = await evaluate(`(() => ({
+  rows: document.querySelectorAll('.hist-row').length,
+  texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
+  pageAlive: !!document.querySelector('.hist-wrap'),
+  exportedBadges: document.querySelectorAll('.hist-exported').length,
+  stored: JSON.parse(localStorage.getItem('cosy-studio-history') || '[]').length,
+}))()`);
+const shotCorrupt = await shot('09-history-corrupt-storage.png');
+
+const report = { navInfo, beforePlay, playing, afterPlay, drawer, filtered, filterUi, byVoice, byRange, byChip, menu, csvExport, csvPreview, exportMarks, byExpPending, byExpDone, jsonPreview, wavPreview, exportLabel, exportResult, afterCorrupt, shots: [shotList, shotPlay, shotDrawer, shotFilters, shotMenu, shotExport, shotDark, shotExported, shotCorrupt], seed };
 console.log(JSON.stringify(report, null, 2));
 ws.close();

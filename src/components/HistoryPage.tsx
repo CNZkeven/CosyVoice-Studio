@@ -25,17 +25,25 @@ function rangeStart(key: RangeKey): number {
   return Date.now() - (key === '7d' ? 7 : 30) * 86_400_000;
 }
 
+type ExpKey = 'all' | 'pending' | 'done';
+const EXP_LABEL: Record<ExpKey, string> = {
+  all: '全部导出状态',
+  pending: '未导出',
+  done: '已导出',
+};
+
 export function HistoryPage() {
   const {
     history, removeHistory, clearHistory, setView, voices, selectVoice, setText,
     histId, histPlaying, histProgress, histElapsed, histDuration, histError,
-    toggleHistoryPlay, stopHistory, downloadHistory, exportHistory, exportFile,
+    toggleHistoryPlay, stopHistory, downloadHistory, exportHistory, exportFile, markExported,
   } = useStudio();
   const [q, setQ] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [voiceFilter, setVoiceFilter] = useState('all');
   const [chipFilter, setChipFilter] = useState('all');
   const [range, setRange] = useState<RangeKey>('all');
+  const [expFilter, setExpFilter] = useState<ExpKey>('all');
   const [exporting, setExporting] = useState(false);
   const [note, setNote] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -81,6 +89,8 @@ export function HistoryPage() {
       if (since && h.createdAt < since) return false;
       if (voiceFilter !== 'all' && h.voiceId !== voiceFilter) return false;
       if (chipFilter !== 'all' && !h.chips.includes(chipFilter)) return false;
+      if (expFilter === 'pending' && h.exportedAt) return false;
+      if (expFilter === 'done' && !h.exportedAt) return false;
       if (!needle) return true;
       return (
         h.text.toLowerCase().includes(needle) ||
@@ -88,7 +98,9 @@ export function HistoryPage() {
         h.chips.join(' ').toLowerCase().includes(needle)
       );
     });
-  }, [history, q, voiceFilter, chipFilter, range]);
+  }, [history, q, voiceFilter, chipFilter, range, expFilter]);
+
+  const exportedCount = useMemo(() => history.filter((h) => h.exportedAt).length, [history]);
 
   const groups = useMemo(() => {
     const map = new Map<DayBucket, HistoryItem[]>();
@@ -114,6 +126,7 @@ export function HistoryPage() {
     setVoiceFilter('all');
     setChipFilter('all');
     setRange('all');
+    setExpFilter('all');
   };
 
   // Transcript side-car: CSV for spreadsheets (BOM so Excel detects UTF-8),
@@ -167,6 +180,7 @@ export function HistoryPage() {
       }, null, 2);
     }
     const ok = await exportFile(name, text, kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json');
+    if (ok) markExported(filtered.map((h) => h.id));
     setNote(ok ? `已导出 ${filtered.length} 条为 ${kind.toUpperCase()}` : '已取消导出');
   };
 
@@ -177,6 +191,7 @@ export function HistoryPage() {
           <h1 className="cs-h1" style={{ marginBottom: 6 }}>合成历史</h1>
           <p className="hist-sub">
             共 {history.length} 条 · 累计 {fmtDur(totalSec)} · 音频保存在本机，可随时重播或导出
+            {history.length > exportedCount && <> · <b className="hist-sub-filter">未导出 {history.length - exportedCount} 条</b></>}
             {filtered.length !== history.length && <> · <b className="hist-sub-filter">当前筛选 {filtered.length} 条</b></>}
           </p>
         </div>
@@ -214,6 +229,18 @@ export function HistoryPage() {
               ))}
             </select>
           </label>
+
+          {history.length > 0 && (
+            <label className="hist-select">
+              <select value={expFilter} onChange={(e) => setExpFilter(e.target.value as ExpKey)} aria-label="按导出状态筛选">
+                {(Object.keys(EXP_LABEL) as ExpKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    {k === 'pending' ? `未导出（${history.length - exportedCount}）` : k === 'done' ? `已导出（${exportedCount}）` : EXP_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {history.length > 0 && (
             <button className="cs-ghost hist-export" disabled={exporting || filtered.length === 0}
@@ -279,7 +306,7 @@ export function HistoryPage() {
       {history.length > 0 && filtered.length === 0 && (
         <div className="empty-tip">
           {q ? `没有匹配「${q}」的记录` : '当前筛选条件下没有记录'}
-          {(q || voiceFilter !== 'all' || chipFilter !== 'all' || range !== 'all') && (
+          {(q || voiceFilter !== 'all' || chipFilter !== 'all' || range !== 'all' || expFilter !== 'all') && (
             <button className="cs-ghost" style={{ marginLeft: 12, padding: '4px 10px', fontSize: 12 }}
               onClick={resetFilters}>重置筛选</button>
           )}
@@ -313,6 +340,9 @@ export function HistoryPage() {
                       <span className="hist-voice">{h.voiceName}</span>
                       <span>{fmtDur(h.duration)}</span>
                       {h.chips.length > 0 && <span className="hist-chips">{h.chips.join(' · ')}</span>}
+                      {h.exportedAt && (
+                        <span className="hist-exported" title={`已导出 · ${clock(h.exportedAt)}`}>已导出</span>
+                      )}
                       <span>{clock(h.createdAt)} · {ago(h.createdAt)}</span>
                     </div>
                     {active && (

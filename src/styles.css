@@ -831,6 +831,11 @@
 .hist-meta > span { white-space: nowrap; }
 .hist-voice { color: var(--ink2); font-weight: 600; }
 .hist-chips { padding: 1px 7px; border-radius: 999px; background: var(--panel2); font-size: 10.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
+.hist-exported {
+  padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+  color: #2E8B57; background: rgba(53, 178, 120, 0.13); border: 1px solid rgba(53, 178, 120, 0.26);
+}
+#app[data-theme='dark'] .hist-exported { color: #58D09B; background: rgba(88, 208, 155, 0.14); border-color: rgba(88, 208, 155, 0.28); }
 .hist-player { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .hist-bar { flex: 1; height: 4px; border-radius: 3px; background: var(--wave-rest); overflow: hidden; }
 .hist-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--orange2), var(--orange-deep)); transition: width 0.18s linear; }

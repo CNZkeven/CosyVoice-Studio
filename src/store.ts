@@ -134,10 +134,14 @@ interface StudioState {
   addHistory(item: HistoryItem): void;
   removeHistory(id: string): void;
   clearHistory(): void;
+  /** Flag clips as written out (shows the "已导出" badge, drives the unexported filter). */
+  markExported(ids: string[]): void;
   setStatus(s: GenStatus, patch?: Partial<StudioState>): void;
 }
 
 const HISTORY_KEY = 'cosy-studio-history';
+const HISTORY_CAP = 200;
+const ART_KINDS = ['bars', 'rings', 'petals', 'dots', 'sunburst', 'zigzag'];
 
 // ---- history playback: one shared <audio> element, one clip at a time ----
 const histAudio = new Audio();
@@ -188,12 +192,54 @@ function triggerDownload(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+// localStorage can be hand-edited and survives upgrades, so treat what comes
+// back as untrusted: coerce every field the UI renders and drop rows that
+// cannot be repaired. (A record without `chips` used to blank the whole page.)
 function loadHistory(): HistoryItem[] {
+  let raw: unknown;
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
   } catch {
     return [];
   }
+  if (!Array.isArray(raw)) return [];
+
+  const out: HistoryItem[] = [];
+  for (const row of raw as Array<Record<string, unknown>>) {
+    if (!row || typeof row !== 'object') continue;
+    const id = typeof row.id === 'string' ? row.id : '';
+    const text = typeof row.text === 'string' ? row.text : '';
+    if (!id || !text) continue;
+    const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    const createdAt = num(row.createdAt);
+    const duration = num(row.duration);
+    const hue = num(row.hue);
+    const exportedAt = num(row.exportedAt);
+    out.push({
+      id,
+      text,
+      voiceId: typeof row.voiceId === 'string' ? row.voiceId : '',
+      voiceName: typeof row.voiceName === 'string' ? row.voiceName : '未知音色',
+      hue: typeof hue === 'number' ? ((hue % 360) + 360) % 360 : 18,
+      art: typeof row.art === 'string' && ART_KINDS.includes(row.art) ? row.art : 'bars',
+      chips: Array.isArray(row.chips) ? row.chips.filter((c): c is string => typeof c === 'string') : [],
+      duration: typeof duration === 'number' ? Math.max(0, duration) : 0,
+      createdAt: typeof createdAt === 'number' ? createdAt : Date.now(),
+      ...(typeof exportedAt === 'number' ? { exportedAt } : {}),
+    });
+    if (out.length >= HISTORY_CAP) break;
+  }
+
+  // Self-heal: rows that had to be dropped (junk, missing id/text, overflow)
+  // should not survive into the next launch.
+  if (raw.length !== out.length) {
+    try {
+      saveHistory(out);
+    } catch {
+      /* storage full / blocked — the in-memory list is still correct */
+    }
+  }
+  return out;
 }
 
 function saveHistory(items: HistoryItem[]): void {
@@ -286,12 +332,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       return `cosyvoice_${h?.voiceId || 'voice'}_${stamp}.wav`;
     };
 
-    const items: { name: string; data: Uint8Array<ArrayBuffer> }[] = [];
+    const items: { id: string; name: string; data: Uint8Array<ArrayBuffer> }[] = [];
     let missing = 0;
     for (const id of ids) {
       const blob = await loadHistoryBlob(id);
       if (!blob) { missing += 1; continue; }
-      items.push({ name: nameOf(id), data: new Uint8Array(await blob.arrayBuffer()) });
+      items.push({ id, name: nameOf(id), data: new Uint8Array(await blob.arrayBuffer()) });
     }
     if (items.length === 0) return { ok: 0, failed: missing, canceled: false };
 
@@ -300,7 +346,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     const bridge = typeof window !== 'undefined' ? window.studio?.media?.exportBatch : undefined;
     if (bridge) {
       try {
-        const r = await bridge(items);
+        const r = await bridge(items.map(({ name, data }) => ({ name, data })));
+        if (r.ok > 0) get().markExported(items.slice(0, r.ok).map((it) => it.id));
         return { ok: r.ok, failed: r.failed + missing, canceled: !!r.canceled };
       } catch {
         /* fall through to the browser path */
@@ -312,6 +359,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     for (const it of items) {
       triggerDownload(new Blob([it.data], { type: 'audio/wav' }), it.name);
       ok += 1;
+      get().markExported([it.id]);
       await new Promise((r) => setTimeout(r, 420));
     }
     return { ok, failed, canceled: false };
@@ -573,7 +621,24 @@ export const useStudio = create<StudioState>((set, get) => ({
   setHistoryOpen: (historyOpen) => set({ historyOpen }),
   setModalVoice: (modalVoice) => set({ modalVoice }),
   addHistory: (item) => {
-    const history = [item, ...get().history].slice(0, 100);
+    const prev = get().history;
+    const history = [item, ...prev].slice(0, HISTORY_CAP);
+    const kept = new Set(history.map((h) => h.id));
+    // Anything pushed out of the ring buffer is unreachable from the UI, so
+    // release its IndexedDB row and disk copy instead of leaking them.
+    const evicted = prev.filter((h) => !kept.has(h.id));
+    evicted.forEach((h) => {
+      h.audio = undefined;
+      void idbDel(h.id);
+    });
+    saveHistory(history);
+    set({ history });
+  },
+  markExported: (ids) => {
+    if (ids.length === 0) return;
+    const stamp = Date.now();
+    const want = new Set(ids);
+    const history = get().history.map((h) => (want.has(h.id) ? { ...h, exportedAt: stamp } : h));
     saveHistory(history);
     set({ history });
   },

@@ -28,6 +28,8 @@ export interface HistoryItem {
   chips: string[];
   duration: number;
   createdAt: number;
+  /** Set when this clip has been written out (WAV batch or CSV/JSON side-car). */
+  exportedAt?: number;
   audio?: Blob;
 }
 
