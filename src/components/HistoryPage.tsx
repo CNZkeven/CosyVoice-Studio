@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Search, Play, Pause, Download, Trash2, Repeat, History, X, FolderDown } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Search, Play, Pause, Download, Trash2, Repeat, History, X, FolderDown, FileText } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { fmtDur, ago, clock, dayBucket, type DayBucket } from '../historyFormat';
@@ -29,14 +29,32 @@ export function HistoryPage() {
   const {
     history, removeHistory, clearHistory, setView, voices, selectVoice, setText,
     histId, histPlaying, histProgress, histElapsed, histDuration, histError,
-    toggleHistoryPlay, stopHistory, downloadHistory, exportHistory,
+    toggleHistoryPlay, stopHistory, downloadHistory, exportHistory, exportFile,
   } = useStudio();
   const [q, setQ] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [voiceFilter, setVoiceFilter] = useState('all');
+  const [chipFilter, setChipFilter] = useState('all');
   const [range, setRange] = useState<RangeKey>('all');
   const [exporting, setExporting] = useState(false);
   const [note, setNote] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the transcript menu on any click outside it (or on Escape).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   // Voices that actually appear in the history, most used first.
   const voiceOptions = useMemo(() => {
@@ -49,12 +67,20 @@ export function HistoryPage() {
     return [...map.entries()].sort((a, b) => b[1].count - a[1].count);
   }, [history]);
 
+  // Instruction chips are free text, so the list is derived from what exists.
+  const chipOptions = useMemo(() => {
+    const map = new Map<string, number>();
+    history.forEach((h) => h.chips.forEach((c) => map.set(c, (map.get(c) || 0) + 1)));
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+  }, [history]);
+
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const since = rangeStart(range);
     return history.filter((h) => {
       if (since && h.createdAt < since) return false;
       if (voiceFilter !== 'all' && h.voiceId !== voiceFilter) return false;
+      if (chipFilter !== 'all' && !h.chips.includes(chipFilter)) return false;
       if (!needle) return true;
       return (
         h.text.toLowerCase().includes(needle) ||
@@ -62,7 +88,7 @@ export function HistoryPage() {
         h.chips.join(' ').toLowerCase().includes(needle)
       );
     });
-  }, [history, q, voiceFilter, range]);
+  }, [history, q, voiceFilter, chipFilter, range]);
 
   const groups = useMemo(() => {
     const map = new Map<DayBucket, HistoryItem[]>();
@@ -81,6 +107,67 @@ export function HistoryPage() {
     if (voices.some((v) => v.id === h.voiceId)) selectVoice(h.voiceId);
     setText(h.text);
     setView('square');
+  };
+
+  const resetFilters = () => {
+    setQ('');
+    setVoiceFilter('all');
+    setChipFilter('all');
+    setRange('all');
+  };
+
+  // Transcript side-car: CSV for spreadsheets (BOM so Excel detects UTF-8),
+  // JSON for scripts that want the full record.
+  const exportText = async (kind: 'csv' | 'json') => {
+    setMenuOpen(false);
+    if (filtered.length === 0) return;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+    const iso = (ts: number) => new Date(ts).toISOString().replace('T', ' ').slice(0, 19);
+    const wavName = (h: HistoryItem) => {
+      const t = new Date(h.createdAt);
+      const s = `${t.getFullYear()}${pad(t.getMonth() + 1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}`;
+      return `cosyvoice_${h.voiceId || 'voice'}_${s}.wav`;
+    };
+
+    let name: string;
+    let text: string;
+    if (kind === 'csv') {
+      const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+      const rows = [
+        ['时间', '音色', '文本', '指令', '时长(秒)', '音频文件', 'ID'].join(','),
+        ...filtered.map((h) => [
+          cell(iso(h.createdAt)),
+          cell(h.voiceName),
+          cell(h.text),
+          cell(h.chips.join(' ')),
+          h.duration || 0,
+          cell(wavName(h)),
+          cell(h.id),
+        ].join(',')),
+      ];
+      name = `cosyvoice_history_${stamp}.csv`;
+      text = `\ufeff${rows.join('\r\n')}\r\n`;
+    } else {
+      name = `cosyvoice_history_${stamp}.json`;
+      text = JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        count: filtered.length,
+        items: filtered.map((h) => ({
+          id: h.id,
+          text: h.text,
+          voiceId: h.voiceId,
+          voiceName: h.voiceName,
+          chips: h.chips,
+          duration: h.duration || 0,
+          createdAt: new Date(h.createdAt).toISOString(),
+          audio: wavName(h),
+        })),
+      }, null, 2);
+    }
+    const ok = await exportFile(name, text, kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json');
+    setNote(ok ? `已导出 ${filtered.length} 条为 ${kind.toUpperCase()}` : '已取消导出');
   };
 
   return (
@@ -109,6 +196,17 @@ export function HistoryPage() {
             </select>
           </label>
 
+          {chipOptions.length > 1 && (
+            <label className="hist-select">
+              <select value={chipFilter} onChange={(e) => setChipFilter(e.target.value)} aria-label="按指令筛选">
+                <option value="all">全部指令</option>
+                {chipOptions.map(([c, n]) => (
+                  <option key={c} value={c}>{c}（{n}）</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <label className="hist-select">
             <select value={range} onChange={(e) => setRange(e.target.value as RangeKey)} aria-label="按时间筛选">
               {(Object.keys(RANGE_LABEL) as RangeKey[]).map((k) => (
@@ -132,6 +230,23 @@ export function HistoryPage() {
               <FolderDown size={14} />
               {exporting ? '导出中…' : `导出 ${filtered.length} 条`}
             </button>
+          )}
+
+          {history.length > 0 && (
+            <div className="hist-export-wrap" ref={menuRef}>
+              <button className="cs-ghost" disabled={filtered.length === 0}
+                aria-haspopup="menu" aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}>
+                <FileText size={14} />
+                导出文本
+              </button>
+              {menuOpen && (
+                <div className="hist-menu" role="menu">
+                  <button role="menuitem" onClick={() => void exportText('csv')}>CSV · 表格（Excel 可直接打开）</button>
+                  <button role="menuitem" onClick={() => void exportText('json')}>JSON · 含音色/指令/时长</button>
+                </div>
+              )}
+            </div>
           )}
 
           {history.length > 0 && (
@@ -164,9 +279,9 @@ export function HistoryPage() {
       {history.length > 0 && filtered.length === 0 && (
         <div className="empty-tip">
           {q ? `没有匹配「${q}」的记录` : '当前筛选条件下没有记录'}
-          {(q || voiceFilter !== 'all' || range !== 'all') && (
+          {(q || voiceFilter !== 'all' || chipFilter !== 'all' || range !== 'all') && (
             <button className="cs-ghost" style={{ marginLeft: 12, padding: '4px 10px', fontSize: 12 }}
-              onClick={() => { setQ(''); setVoiceFilter('all'); setRange('all'); }}>重置筛选</button>
+              onClick={resetFilters}>重置筛选</button>
           )}
         </div>
       )}

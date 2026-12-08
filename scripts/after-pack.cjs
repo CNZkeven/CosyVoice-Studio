@@ -51,6 +51,30 @@ exports.default = async function afterPack(context) {
     console.warn('[afterPack] rcedit not found (set RCEDIT_PATH to enable app icon)');
     return;
   }
-  execFileSync(rcedit, [exe, '--set-icon', ico], { stdio: 'inherit' });
-  console.log('[afterPack] icon applied ->', path.basename(exe));
+
+  // `signAndEditExecutable: false` also skips electron-builder's version-info
+  // pass, which leaves the exe advertising "Electron 33.4.11 / GitHub, Inc."
+  // in file properties and Task Manager. Stamp the real identity here.
+  const appInfo = context.packager.appInfo;
+  const name = appInfo.productName || 'CosyVoice Studio';
+  const ver = (appInfo.version || '0.0.0').split('.').concat(['0', '0', '0']).slice(0, 4).join('.');
+  const args = [
+    exe,
+    '--set-icon', ico,
+    '--set-file-version', ver,
+    '--set-product-version', ver,
+    '--set-version-string', 'ProductName', name,
+    '--set-version-string', 'FileDescription', name,
+    '--set-version-string', 'CompanyName', name,
+    '--set-version-string', 'LegalCopyright', `Copyright (c) 2026 ${name}`,
+    '--set-version-string', 'OriginalFilename', path.basename(exe),
+  ];
+  try {
+    execFileSync(rcedit, args, { stdio: 'inherit' });
+    console.log('[afterPack] icon + version info applied ->', path.basename(exe), ver);
+  } catch (e) {
+    console.warn('[afterPack] version stamp failed, retrying icon only:', e && e.message);
+    execFileSync(rcedit, [exe, '--set-icon', ico], { stdio: 'inherit' });
+    console.log('[afterPack] icon applied ->', path.basename(exe));
+  }
 };

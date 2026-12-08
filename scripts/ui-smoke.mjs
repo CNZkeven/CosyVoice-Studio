@@ -100,12 +100,15 @@ const seed = await evaluate(`(async () => {
   });
 
   const now = Date.now();
+  // Deterministic screenshots: the profile is reused between runs, so pin the
+  // theme instead of inheriting whatever the previous run left behind.
+  localStorage.setItem('cosy-studio-theme', 'light');
   localStorage.setItem('cosy-studio-history', JSON.stringify([
     { id: 'h_ui1', voiceId: 'ht', voiceName: '测试音色', hue: 28, art: 'bars',
       text: '这是一条用于验证合成历史页面的测试记录，包含播放、进度与导出。',
-      chips: ['开心'], duration: 3, createdAt: now },
+      chips: ['开心', '兴奋'], duration: 3, createdAt: now },
     { id: 'h_ui2', voiceId: 'ci', voiceName: '磁性女声', hue: 210, art: 'rings',
-      text: '第二天的另一段合成记录。', chips: [], duration: 8, createdAt: now - 90000000 },
+      text: '第二天的另一段合成记录。', chips: ['平静'], duration: 8, createdAt: now - 90000000 },
   ]));
   return 'seeded';
 })()`);
@@ -192,6 +195,18 @@ const setSelect = (idx, value) => evaluate(`(() => {
   return sel.value;
 })()`, true);
 
+// Index-based selects break as soon as a filter is conditional (the chip
+// select only exists when the history actually carries chips), so address
+// them by their aria-label instead.
+const setSelectByLabel = (label, value) => evaluate(`(() => {
+  const sel = document.querySelector('.hist-select select[aria-label=${JSON.stringify(label)}]');
+  if (!sel) return null;
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+  setter.call(sel, ${JSON.stringify(value)});
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  return sel.value;
+})()`, true);
+
 // clear search first so the voice filter is tested on its own
 await evaluate(`(() => {
   const input = document.querySelector('.hist-search input');
@@ -202,7 +217,7 @@ await evaluate(`(() => {
 })()`, true);
 await sleep(300);
 
-await setSelect(0, 'ci');
+await setSelectByLabel('按音色筛选', 'ci');
 await sleep(400);
 const byVoice = await evaluate(`(() => ({
   rows: document.querySelectorAll('.hist-row').length,
@@ -210,14 +225,75 @@ const byVoice = await evaluate(`(() => ({
   subFilter: document.querySelector('.hist-sub-filter')?.textContent || '',
 }))()`);
 
-await setSelect(0, 'all');
-await setSelect(1, 'today');
+await setSelectByLabel('按音色筛选', 'all');
+await setSelectByLabel('按时间筛选', 'today');
 await sleep(400);
 const byRange = await evaluate(`(() => ({
   rows: document.querySelectorAll('.hist-row').length,
   texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
 }))()`);
 const shotFilters = await shot('05-history-filters.png');
+
+// ---- chip (instruction) filter ----
+await setSelectByLabel('按时间筛选', 'all');
+const chipValue = await setSelectByLabel('按指令筛选', '平静');
+await sleep(400);
+const byChip = await evaluate(`(() => ({
+  value: ${JSON.stringify(chipValue)},
+  rows: document.querySelectorAll('.hist-row').length,
+  texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
+}))()`);
+await setSelectByLabel('按指令筛选', 'all');
+await sleep(300);
+
+// ---- transcript side-car (CSV/JSON menu) ----
+// Let the browser actually write the download so the file can be inspected.
+const DL_DIR = path.resolve(OUT_DIR, 'downloads');
+fs.mkdirSync(DL_DIR, { recursive: true });
+try {
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR, eventsEnabled: false });
+} catch { /* older protocol: downloads still land in the default dir */ }
+
+await evaluate(`(() => { document.querySelector('.hist-export-wrap .cs-ghost').click(); return true; })()`, true);
+await sleep(300);
+const menu = await evaluate(`(() => ({
+  open: !!document.querySelector('.hist-menu'),
+  items: [...document.querySelectorAll('.hist-menu button')].map((b) => b.textContent),
+}))()`);
+const shotMenu = await shot('07-history-export-menu.png');
+await evaluate(`(() => { document.querySelectorAll('.hist-menu button')[0].click(); return true; })()`, true);
+await sleep(900);
+const csvExport = await evaluate(`(() => ({
+  note: document.querySelector('.hist-note')?.textContent || '',
+  menuStillOpen: !!document.querySelector('.hist-menu'),
+}))()`);
+const csvFiles = fs.readdirSync(DL_DIR).filter((f) => f.endsWith('.csv'));
+const csvPreview = csvFiles.length ? (() => {
+  const raw = fs.readFileSync(path.join(DL_DIR, csvFiles[0]));
+  const text = raw.toString('utf8');
+  return {
+    file: csvFiles[0],
+    bytes: raw.length,
+    hasBom: raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf,
+    header: text.replace(/^\ufeff/, '').split('\r\n')[0],
+    rows: text.trim().split('\r\n').length - 1,
+  };
+})() : null;
+
+// same menu, JSON branch
+await evaluate(`(() => { document.querySelector('.hist-export-wrap .cs-ghost').click(); return true; })()`, true);
+await sleep(250);
+await evaluate(`(() => { document.querySelectorAll('.hist-menu button')[1].click(); return true; })()`, true);
+await sleep(900);
+const jsonFiles = fs.readdirSync(DL_DIR).filter((f) => f.endsWith('.json'));
+const jsonPreview = jsonFiles.length ? (() => {
+  const doc = JSON.parse(fs.readFileSync(path.join(DL_DIR, jsonFiles[0]), 'utf8'));
+  return { file: jsonFiles[0], count: doc.count, keys: Object.keys(doc.items?.[0] || {}), firstText: doc.items?.[0]?.text };
+})() : null;
+
+// ---- batch WAV export (h_ui1 has audio, and "today" leaves it as the only row) ----
+await setSelectByLabel('按时间筛选', 'today');
+await sleep(300);
 
 // ---- batch export (h_ui1 has audio, and after "today" it is the only row) ----
 const exportLabel = await evaluate(`(() => document.querySelector('.hist-export')?.textContent || '')()`);
@@ -227,10 +303,15 @@ const exportResult = await evaluate(`(() => ({
   note: document.querySelector('.hist-note')?.textContent || '',
   label: document.querySelector('.hist-export')?.textContent || '',
 }))()`);
+const wavFiles = fs.readdirSync(DL_DIR).filter((f) => f.endsWith('.wav'));
+const wavPreview = wavFiles.length ? (() => {
+  const raw = fs.readFileSync(path.join(DL_DIR, wavFiles[0]));
+  return { file: wavFiles[0], bytes: raw.length, riff: raw.toString('ascii', 0, 4), wave: raw.toString('ascii', 8, 12) };
+})() : null;
 const shotExport = await shot('06-history-export.png');
 
 // reset filters so later steps see every row
-await setSelect(1, 'all');
+await setSelectByLabel('按时间筛选', 'all');
 await sleep(300);
 
 // dark theme
@@ -245,6 +326,6 @@ await evaluate(`(() => {
 await sleep(700);
 const shotDark = await shot('04-history-dark.png');
 
-const report = { navInfo, beforePlay, playing, afterPlay, drawer, filtered, filterUi, byVoice, byRange, exportLabel, exportResult, shots: [shotList, shotPlay, shotDrawer, shotFilters, shotExport, shotDark], seed };
+const report = { navInfo, beforePlay, playing, afterPlay, drawer, filtered, filterUi, byVoice, byRange, byChip, menu, csvExport, csvPreview, jsonPreview, wavPreview, exportLabel, exportResult, shots: [shotList, shotPlay, shotDrawer, shotFilters, shotMenu, shotExport, shotDark], seed };
 console.log(JSON.stringify(report, null, 2));
 ws.close();

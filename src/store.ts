@@ -106,6 +106,8 @@ interface StudioState {
   stopHistory(): void;
   downloadHistory(id: string): Promise<void>;
   exportHistory(ids: string[]): Promise<{ ok: number; failed: number; canceled: boolean }>;
+  /** Save a text file (CSV/JSON) through the same one-folder bridge used for WAV batches. */
+  exportFile(name: string, text: string, mime?: string): Promise<boolean>;
 
   setView(v: View): void;
   setServiceConfig(patch: Parameters<typeof api.postService>[0]): Promise<void>;
@@ -313,6 +315,21 @@ export const useStudio = create<StudioState>((set, get) => ({
       await new Promise((r) => setTimeout(r, 420));
     }
     return { ok, failed, canceled: false };
+  },
+
+  exportFile: async (name, text, mime = 'text/plain;charset=utf-8') => {
+    const bytes = new TextEncoder().encode(text);
+    const bridge = typeof window !== 'undefined' ? window.studio?.media?.exportBatch : undefined;
+    if (bridge) {
+      try {
+        const r = await bridge([{ name, data: bytes }]);
+        return !r.canceled && r.ok > 0;
+      } catch {
+        /* fall through to the browser path */
+      }
+    }
+    triggerDownload(new Blob([bytes], { type: mime }), name);
+    return true;
   },
 
   setView: (view) => set({ view }),

@@ -37,7 +37,10 @@ if (!pre.includes('media:saveAudio')) problems.push('preload.js missing media br
 if (!pre.includes('exportBatch')) problems.push('preload.js missing exportBatch bridge');
 if (!bundle.includes('hist-group')) problems.push('renderer bundle missing history page');
 if (!bundle.includes('已导出')) problems.push('renderer bundle missing history export UI');
+if (!bundle.includes('导出文本')) problems.push('renderer bundle missing transcript export menu');
+if (!bundle.includes('cosyvoice_history_')) problems.push('renderer bundle missing transcript file naming');
 if (!bundle.includes('exportBatch')) problems.push('renderer bundle does not call exportBatch');
+if (!main.includes('wav|csv|json')) problems.push('main.js export name allow-list is WAV-only');
 if (!norm.includes('/dist/pcm-worklet.js')) problems.push('pcm-worklet.js missing');
 
 // ---------- 2. extraResources ----------
@@ -65,6 +68,8 @@ if (fs.existsSync(packedServer)) {
     info.push(`backend app.py ${fs.statSync(packedServer).size} B, md5 ${a === b ? 'MATCHES source' : 'DIFFERS from source'}`);
     if (a !== b) problems.push('packaged backend/server/app.py is stale');
   }
+  const serverSrc = fs.readFileSync(packedServer, 'utf8');
+  if (!serverSrc.includes('def decode_audio')) problems.push('packaged backend lacks multi-codec decode fallback');
 } else {
   problems.push('resources/backend/server/app.py missing');
 }

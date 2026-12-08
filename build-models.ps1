@@ -23,7 +23,7 @@ if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir | Out
 
 $seven = Join-Path $root 'node_modules\7zip-bin\win\x64\7za.exe'
 if (-not (Test-Path $seven)) {
-  throw "7za.exe not found at $seven — run npm install first."
+  throw "7za.exe not found at $seven - run npm install first."
 }
 
 if (-not $ModelDir) {
@@ -36,7 +36,7 @@ if (-not $ModelDir) {
   }
 }
 if (-not $ModelDir -or -not (Test-Path (Join-Path $ModelDir 'cosyvoice3.yaml'))) {
-  throw 'Fun-CosyVoice3-0.5B not found — pass -ModelDir <folder containing cosyvoice3.yaml>.'
+  throw 'Fun-CosyVoice3-0.5B not found - pass -ModelDir <folder containing cosyvoice3.yaml>.'
 }
 
 $ModelDir = (Resolve-Path $ModelDir).Path
@@ -45,7 +45,7 @@ $parent = Split-Path $ModelDir -Parent
 $dest = Join-Path $OutDir "CosyVoice_Models_${Version}_Beta.7z"
 
 if ((Test-Path $dest) -and -not $Force) {
-  Write-Host "skip (exists): $dest  — use -Force to rebuild"
+  Write-Host "skip (exists): $dest  - use -Force to rebuild"
   exit 0
 }
 if (Test-Path $dest) { Remove-Item $dest -Force }

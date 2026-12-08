@@ -259,11 +259,14 @@ ipcMain.handle('media:clearAudio', () => {
 
 // Batch export: ask for one folder, then write every clip into it. Doing this
 // through <a download> would pop a Save-As dialog per file under Electron.
+// Export batches carry WAV clips or transcript side-cars (CSV/JSON), so the
+// allow-list has to cover both; anything else is written as .wav.
+const EXPORT_EXT = /\.(wav|csv|json|txt|md)$/i;
 function safeExportName(name: unknown): string | null {
   if (typeof name !== 'string') return null;
   const base = name.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!base) return null;
-  return /\.wav$/i.test(base) ? base : `${base}.wav`;
+  return EXPORT_EXT.test(base) ? base : `${base}.wav`;
 }
 
 ipcMain.handle('media:exportBatch', async (_e, items: unknown) => {
@@ -288,10 +291,13 @@ ipcMain.handle('media:exportBatch', async (_e, items: unknown) => {
       failed += 1;
       continue;
     }
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
     let final = name;
     let n = 2;
     while (used.has(final.toLowerCase())) {
-      final = name.replace(/\.wav$/i, '') + `_${n}.wav`;
+      final = `${stem}_${n}${ext}`;
       n += 1;
     }
     try {

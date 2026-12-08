@@ -15,17 +15,23 @@ param(
   [string]$Kind = 'all',
   [string]$Version = '0.3.8',
   [string]$OutDir = '',
+  # Overridable so the packing path can be smoke-tested without the real 2-8 GB
+  # stages (scripts must stay runnable, not just written).
+  [string]$GpuStage = '',
+  [string]$CpuStage = '',
   [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $OutDir) { $OutDir = Join-Path $root 'release' }
+if (-not $GpuStage) { $GpuStage = Join-Path $root 'backend-stage' }
+if (-not $CpuStage) { $CpuStage = Join-Path $root 'backend-stage-cpu' }
 if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir | Out-Null }
 
 $seven = Join-Path $root 'node_modules\7zip-bin\win\x64\7za.exe'
 if (-not (Test-Path $seven)) {
-  throw "7za.exe not found at $seven — run npm install first."
+  throw "7za.exe not found at $seven - run npm install first."
 }
 
 function Pack-Env {
@@ -38,7 +44,7 @@ function Pack-Env {
 
   $dest = Join-Path $OutDir $Name
   if ((Test-Path $dest) -and -not $Force) {
-    Write-Host "skip (exists): $dest  — use -Force to rebuild"
+    Write-Host "skip (exists): $dest  - use -Force to rebuild"
     return
   }
   if (Test-Path $dest) { Remove-Item $dest -Force }
@@ -57,14 +63,14 @@ function Pack-Env {
 
 if ($Kind -eq 'gpu' -or $Kind -eq 'all') {
   # GPU stage: embedded python (67 MB) + site-packages with CUDA torch (7.6 GB)
-  Pack-Env -Stage (Join-Path $root 'backend-stage') `
+  Pack-Env -Stage $GpuStage `
            -Name "CosyVoice_Env_GPU_${Version}_Beta.7z" `
            -Items @('python', 'site-packages')
 }
 
 if ($Kind -eq 'cpu' -or $Kind -eq 'all') {
   # CPU stage: full python (site-packages inside python\Lib) + flat site-packages
-  Pack-Env -Stage (Join-Path $root 'backend-stage-cpu') `
+  Pack-Env -Stage $CpuStage `
            -Name "CosyVoice_Env_CPU_${Version}_Beta.7z" `
            -Items @('python', 'site-packages')
 }
