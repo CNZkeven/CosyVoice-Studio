@@ -19,3 +19,8 @@ data/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# smoke-test artifacts (scripts/ui-smoke.mjs)
+.smoke-profile/
+ui-shots/
+smoke-report.json

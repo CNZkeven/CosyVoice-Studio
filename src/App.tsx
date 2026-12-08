@@ -7,6 +7,7 @@ import { StreamPage } from './components/StreamPage';
 import { BottomBar } from './components/BottomBar';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ClonePage } from './components/ClonePage';
+import { HistoryPage } from './components/HistoryPage';
 import { SettingsPage } from './components/SettingsPage';
 
 export default function App() {
@@ -29,7 +30,7 @@ export default function App() {
           {view === 'stream' && <StreamPage />}
           {view === 'clone' && <ClonePage />}
           {view === 'settings' && <SettingsPage />}
-          {view === 'history' && <div className="empty-tip">历史记录请点击底部栏右侧的时钟图标查看</div>}
+          {view === 'history' && <HistoryPage />}
         </main>
         <HistoryDrawer />
       </div>

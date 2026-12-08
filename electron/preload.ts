@@ -27,4 +27,13 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.invoke('models:install', archivePath) as Promise<{ ok: boolean; message: string; dir?: string }>,
     status: () => ipcRenderer.invoke('models:status') as Promise<{ found: boolean; dir: string }>,
   },
+  media: {
+    saveAudio: (id: string, data: Uint8Array) =>
+      ipcRenderer.invoke('media:saveAudio', id, data) as Promise<{ ok: boolean }>,
+    readAudio: (id: string) =>
+      ipcRenderer.invoke('media:readAudio', id) as Promise<Uint8Array | null>,
+    deleteAudio: (id: string) =>
+      ipcRenderer.invoke('media:deleteAudio', id) as Promise<{ ok: boolean }>,
+    clearAudio: () => ipcRenderer.invoke('media:clearAudio') as Promise<{ ok: boolean }>,
+  },
 });

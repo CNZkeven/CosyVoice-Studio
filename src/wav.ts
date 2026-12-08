@@ -1,0 +1,85 @@
+// Client-side audio → 16-bit mono WAV conversion.
+//
+// The inference envs ship without ffmpeg, so a browser recording (webm/opus) or
+// an exotic container may fail to decode server-side via torchaudio. Chromium
+// can decode almost anything, so we normalise here: decode → mono → 24 kHz →
+// PCM16 WAV, which torchaudio reads without external helpers.
+
+export const TARGET_RATE = 24000;
+
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const total = samples.length;
+  const buf = new ArrayBuffer(44 + total * 2);
+  const view = new DataView(buf);
+  const writeStr = (off: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + total * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);        // fmt chunk size
+  view.setUint16(20, 1, true);         // PCM
+  view.setUint16(22, 1, true);         // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);         // block align
+  view.setUint16(34, 16, true);        // bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, total * 2, true);
+  for (let i = 0; i < total; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+async function resampleMono(mono: Float32Array, from: number, to: number): Promise<Float32Array> {
+  const OfflineCtx = window.OfflineAudioContext
+    || (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  if (!OfflineCtx) throw new Error('OfflineAudioContext unavailable');
+  const frames = Math.max(1, Math.ceil((mono.length * to) / from));
+  const ctx = new OfflineCtx(1, frames, to);
+  const src = ctx.createBuffer(1, mono.length, from);
+  src.getChannelData(0).set(mono);
+  const node = ctx.createBufferSource();
+  node.buffer = src;
+  node.connect(ctx.destination);
+  node.start();
+  const rendered = await ctx.startRendering();
+  return rendered.getChannelData(0);
+}
+
+/**
+ * Convert any browser-decodable audio file into a mono 24 kHz PCM16 WAV File.
+ * Throws when the browser itself cannot decode the input — callers should then
+ * fall back to uploading the original file.
+ */
+export async function toWavFile(file: File, targetRate = TARGET_RATE): Promise<File> {
+  const raw = await file.arrayBuffer();
+  const Ctx = window.AudioContext
+    || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) throw new Error('AudioContext unavailable');
+  const ctx = new Ctx();
+  let buffer: AudioBuffer;
+  try {
+    buffer = await ctx.decodeAudioData(raw.slice(0));
+  } finally {
+    void ctx.close();
+  }
+
+  const channels = buffer.numberOfChannels;
+  const frames = buffer.length;
+  const mono = new Float32Array(frames);
+  for (let c = 0; c < channels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < frames; i++) mono[i] += data[i] / channels;
+  }
+
+  const pcm = buffer.sampleRate === targetRate
+    ? mono
+    : await resampleMono(mono, buffer.sampleRate, targetRate);
+
+  const name = `${file.name.replace(/\.[^.]+$/, '') || 'sample'}.wav`;
+  return new File([encodeWav(pcm, targetRate)], name, { type: 'audio/wav' });
+}

@@ -184,6 +184,63 @@ ipcMain.handle('win:maximize', () => (win?.isMaximized() ? win?.unmaximize() : w
 ipcMain.handle('win:close', () => win?.close());
 ipcMain.handle('server:url', () => serverUrlNow());
 
+// ---- synthesized audio cache ----
+// IndexedDB is not guaranteed to work on the packaged `file://` origin, so
+// every history clip is also mirrored to disk. The renderer reads memory first,
+// then IndexedDB, then this folder.
+function audioCacheDir(): string {
+  return path.join(userDir(), 'audio');
+}
+
+function safeAudioId(id: unknown): string | null {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null;
+}
+
+ipcMain.handle('media:saveAudio', (_e, id: unknown, data: Uint8Array) => {
+  const key = safeAudioId(id);
+  if (!key || !data) return { ok: false };
+  try {
+    const dir = audioCacheDir();
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${key}.wav`), Buffer.from(data));
+    return { ok: true };
+  } catch (e) {
+    console.error('[main] saveAudio failed', e);
+    return { ok: false };
+  }
+});
+
+ipcMain.handle('media:readAudio', (_e, id: unknown) => {
+  const key = safeAudioId(id);
+  if (!key) return null;
+  try {
+    const buf = fs.readFileSync(path.join(audioCacheDir(), `${key}.wav`));
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('media:deleteAudio', (_e, id: unknown) => {
+  const key = safeAudioId(id);
+  if (!key) return { ok: false };
+  try {
+    fs.rmSync(path.join(audioCacheDir(), `${key}.wav`), { force: true });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
+ipcMain.handle('media:clearAudio', () => {
+  try {
+    fs.rmSync(audioCacheDir(), { recursive: true, force: true });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
 // One-time GPU inference env installation: extract .7z/.zip into
 // %LOCALAPPDATA%\CosyVoiceStudio\env-gpu using the bundled 7za.
 ipcMain.handle('backend:install', async (_e, archivePath: string, kind: 'gpu' | 'cpu') => {

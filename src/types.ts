@@ -52,6 +52,12 @@ export interface WindowStudio {
     install(archivePath: string): Promise<{ ok: boolean; message: string; dir?: string }>;
     status(): Promise<{ found: boolean; dir: string }>;
   };
+  media: {
+    saveAudio(id: string, data: Uint8Array): Promise<{ ok: boolean }>;
+    readAudio(id: string): Promise<Uint8Array | null>;
+    deleteAudio(id: string): Promise<{ ok: boolean }>;
+    clearAudio(): Promise<{ ok: boolean }>;
+  };
 }
 
 declare global {

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Upload, Mic, Square, Check } from 'lucide-react';
 import { useStudio } from '../store';
 import * as api from '../api';
+import { toWavFile } from '../wav';
 
 export function ClonePage() {
   const { refreshVoices, setView, selectVoice } = useStudio();
@@ -13,6 +14,8 @@ export function ClonePage() {
   const [name, setName] = useState('');
   const [tags, setTags] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busyText, setBusyText] = useState('');
+  const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -20,6 +23,7 @@ export function ClonePage() {
   const acceptFile = (f: File) => {
     setFile(f);
     setAudioUrl(URL.createObjectURL(f));
+    setDuration(0);
     setStep(2);
     setError('');
   };
@@ -50,10 +54,21 @@ export function ClonePage() {
 
   const submit = async () => {
     if (!file || !promptText.trim()) { setError('请填写与音频一致的文本'); return; }
+    if (duration > 0 && duration < 2) { setError('样本太短（不足 2 秒），请提供 3~30 秒的清晰人声'); return; }
     setBusy(true);
     setError('');
     try {
-      const v = await api.cloneVoice(file, promptText, name || '我的音色', tags);
+      // normalise to mono 24 kHz WAV in the renderer: clean machines have no
+      // ffmpeg, and a browser recording is webm/opus
+      let payload = file;
+      setBusyText('正在转码音频…');
+      try {
+        payload = await toWavFile(file);
+      } catch {
+        /* exotic container the browser can't decode — let the server try */
+      }
+      setBusyText('正在入库…');
+      const v = await api.cloneVoice(payload, promptText, name || '我的音色', tags);
       await refreshVoices();
       selectVoice(v.id);
       setStep(4);
@@ -61,6 +76,7 @@ export function ClonePage() {
       setError(e instanceof Error ? e.message : '克隆失败');
     } finally {
       setBusy(false);
+      setBusyText('');
     }
   };
 
@@ -98,7 +114,17 @@ export function ClonePage() {
             </button>
           </div>
         </div>
-        {audioUrl && <audio className="clone-audio-preview" src={audioUrl} controls />}
+        {audioUrl && (
+          <audio className="clone-audio-preview" src={audioUrl} controls
+            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} />
+        )}
+        {file && (
+          <p className="hint" style={{ marginTop: 10 }}>
+            已选择 {file.name}
+            {duration > 0 && ` · ${duration.toFixed(1)} 秒`}
+            {duration > 30 && ' · 超过 30 秒会被截断'}
+          </p>
+        )}
       </div>
 
       <div className="clone-grid">
@@ -124,7 +150,7 @@ export function ClonePage() {
         {error && <p style={{ color: '#E8695A', fontSize: 13, marginBottom: 10 }}>{error}</p>}
         <div className="clone-actions">
           <button className="cs-primary" onClick={submit} disabled={busy || !file} style={{ opacity: busy ? 0.6 : 1 }}>
-            <Check size={14} />{busy ? '正在入库…' : '完成克隆'}
+            <Check size={14} />{busy ? (busyText || '处理中…') : '完成克隆'}
           </button>
         </div>
         {step === 4 && <p style={{ color: '#4EB85C', fontSize: 13, marginTop: 12 }}>克隆完成！已设为当前音色，去声音广场看看吧。</p>}

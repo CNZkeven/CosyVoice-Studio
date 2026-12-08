@@ -4,7 +4,7 @@ import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetri
 import { INSTRUCT_CHIPS } from './types';
 import * as api from './api';
 import { StreamPlayer } from './audio';
-import { idbPut, idbDel, idbClear } from './idb';
+import { idbPut, idbGet, idbDel, idbClear } from './idb';
 
 type View = 'square' | 'stream' | 'clone' | 'history' | 'settings';
 
@@ -94,6 +94,18 @@ interface StudioState {
   historyOpen: boolean;
   modalVoice: Voice | null;
 
+  // history playback (single global <audio>, so only one clip plays at a time)
+  histId: string | null;
+  histPlaying: boolean;
+  histProgress: number; // 0..1
+  histElapsed: number;
+  histDuration: number;
+  histError: string | null;
+  playHistory(id: string): Promise<void>;
+  toggleHistoryPlay(id: string): Promise<void>;
+  stopHistory(): void;
+  downloadHistory(id: string): Promise<void>;
+
   setView(v: View): void;
   setServiceConfig(patch: Parameters<typeof api.postService>[0]): Promise<void>;
   setLocalApiKey(key: string): void;
@@ -123,6 +135,55 @@ interface StudioState {
 }
 
 const HISTORY_KEY = 'cosy-studio-history';
+
+// ---- history playback: one shared <audio> element, one clip at a time ----
+const histAudio = new Audio();
+histAudio.preload = 'metadata';
+let histUrl: string | null = null;
+
+function releaseHistUrl(): void {
+  if (histUrl) {
+    URL.revokeObjectURL(histUrl);
+    histUrl = null;
+  }
+}
+
+async function loadHistoryBlob(id: string): Promise<Blob | undefined> {
+  const hit = useStudio.getState().history.find((h) => h.id === id);
+  if (hit?.audio) return hit.audio;
+  return idbGet(id);
+}
+
+async function playHistoryTrack(id: string): Promise<void> {
+  const blob = await loadHistoryBlob(id);
+  if (!blob) {
+    useStudio.setState({ histId: id, histPlaying: false, histError: '音频文件已丢失（可能已被清理）' });
+    return;
+  }
+  histAudio.pause();
+  releaseHistUrl();
+  histUrl = URL.createObjectURL(blob);
+  histAudio.src = histUrl;
+  useStudio.setState({
+    histId: id, histPlaying: false, histProgress: 0, histElapsed: 0,
+    histDuration: 0, histError: null,
+  });
+  try {
+    await histAudio.play();
+    useStudio.setState({ histPlaying: true });
+  } catch {
+    useStudio.setState({ histPlaying: false, histError: '播放失败，请检查系统音频输出' });
+  }
+}
+
+function triggerDownload(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 
 function loadHistory(): HistoryItem[] {
   try {
@@ -177,6 +238,43 @@ export const useStudio = create<StudioState>((set, get) => ({
   historyOpen: false,
   modalVoice: null,
 
+  histId: null,
+  histPlaying: false,
+  histProgress: 0,
+  histElapsed: 0,
+  histDuration: 0,
+  histError: null,
+
+  playHistory: async (id) => {
+    if (get().histId === id && histAudio.src) {
+      try { await histAudio.play(); } catch { /* keep state */ }
+      return;
+    }
+    await playHistoryTrack(id);
+  },
+  toggleHistoryPlay: async (id) => {
+    if (get().histId === id && histAudio.src) {
+      if (histAudio.paused) {
+        try { await histAudio.play(); } catch { set({ histError: '播放失败' }); }
+      } else {
+        histAudio.pause();
+      }
+      return;
+    }
+    await playHistoryTrack(id);
+  },
+  stopHistory: () => {
+    histAudio.pause();
+    histAudio.currentTime = 0;
+    set({ histPlaying: false, histProgress: 0, histElapsed: 0 });
+  },
+  downloadHistory: async (id) => {
+    const h = get().history.find((x) => x.id === id);
+    const blob = await loadHistoryBlob(id);
+    if (!blob) { set({ histError: '音频文件已丢失（可能已被清理）' }); return; }
+    triggerDownload(blob, `cosyvoice_${h?.voiceId || 'voice'}_${id.replace(/^h_/, '')}.wav`);
+  },
+
   setView: (view) => set({ view }),
   setServiceConfig: async (patch) => {
     try {
@@ -202,6 +300,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     if (st.status === 'generating') { get().cancelGenerate(); return; }
 
     await player.ensure(SAMPLE_RATE);
+    histAudio.pause();
     player.clear();
     pcmChunks = [];
     rmsHist = [];
@@ -425,12 +524,38 @@ export const useStudio = create<StudioState>((set, get) => ({
     const history = get().history.filter((h) => h.id !== id);
     saveHistory(history);
     void idbDel(id);
+    if (get().histId === id) {
+      histAudio.pause();
+      releaseHistUrl();
+      set({ histId: null, histPlaying: false, histProgress: 0, histElapsed: 0, histDuration: 0 });
+    }
     set({ history });
   },
   clearHistory: () => {
+    histAudio.pause();
+    releaseHistUrl();
     saveHistory([]);
     void idbClear();
-    set({ history: [] });
+    set({ history: [], histId: null, histPlaying: false, histProgress: 0, histElapsed: 0, histDuration: 0 });
   },
   setStatus: (status, patch) => set({ status, ...patch }),
 }));
+
+// keep history playback state in sync with the shared <audio> element
+histAudio.addEventListener('play', () => useStudio.setState({ histPlaying: true, histError: null }));
+histAudio.addEventListener('pause', () => useStudio.setState({ histPlaying: false }));
+histAudio.addEventListener('ended', () => useStudio.setState({ histPlaying: false, histProgress: 1 }));
+histAudio.addEventListener('loadedmetadata', () => {
+  useStudio.setState({ histDuration: Number.isFinite(histAudio.duration) ? histAudio.duration : 0 });
+});
+histAudio.addEventListener('timeupdate', () => {
+  const d = histAudio.duration;
+  useStudio.setState({
+    histElapsed: histAudio.currentTime,
+    histProgress: Number.isFinite(d) && d > 0 ? Math.min(1, histAudio.currentTime / d) : 0,
+  });
+});
+histAudio.addEventListener('error', () => {
+  if (histAudio.src) useStudio.setState({ histPlaying: false, histError: '音频解码失败' });
+});
+

@@ -1,23 +1,24 @@
-import { X, Play, Download, Trash2 } from 'lucide-react';
+import { X, Play, Pause, Download, Trash2 } from 'lucide-react';
+import { useEffect } from 'react';
 import { useStudio } from '../store';
-import { idbGet } from '../idb';
 import { CoverArt, coverTint } from '../art';
-
-function fmtDur(sec: number): string {
-  const s = Math.floor(sec);
-  return `0${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-function ago(ts: number): string {
-  const m = Math.floor((Date.now() - ts) / 60000);
-  if (m < 1) return '刚刚';
-  if (m < 60) return `${m} 分钟前`;
-  if (m < 1440) return `${Math.floor(m / 60)} 小时前`;
-  return `${Math.floor(m / 1440)} 天前`;
-}
+import { fmtDur, ago } from '../historyFormat';
 
 export function HistoryDrawer() {
-  const { historyOpen, setHistoryOpen, history, removeHistory, clearHistory } = useStudio();
+  const {
+    historyOpen, setHistoryOpen, history, removeHistory, clearHistory,
+    histId, histPlaying, histProgress, histError,
+    toggleHistoryPlay, downloadHistory, stopHistory,
+  } = useStudio();
+
+  // leaving the drawer keeps playback going, but drop the error banner state
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setHistoryOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [historyOpen, setHistoryOpen]);
+
   if (!historyOpen) return null;
 
   return (
@@ -30,29 +31,41 @@ export function HistoryDrawer() {
         </div>
         <div className="cs-drawer-list">
           {history.length === 0 && <div className="empty-tip">还没有合成记录</div>}
-          {history.map((h) => (
-            <div key={h.id} className="cs-hitem" role="button" tabIndex={0}>
-              <span className="cs-hcover" style={coverTint(h.hue)}>
-                <CoverArt name={h.voiceName} hue={h.hue} kind={h.art} />
-              </span>
-              <span className="cs-hmeta">
-                <b>{h.text}</b>
-                <span>{h.voiceName} · {fmtDur(h.duration)} · {ago(h.createdAt)}</span>
-              </span>
-              <button className="cs-iconbtn" aria-label="重播" onClick={async () => {
-                let blob = h.audio;
-                if (!blob) blob = await idbGet(h.id);
-                if (!blob) return;
-                const a = new Audio(URL.createObjectURL(blob));
-                void a.play();
-              }}><Play size={13} /></button>
-              <button className="cs-iconbtn" aria-label="删除" onClick={() => removeHistory(h.id)}><Trash2 size={13} /></button>
-            </div>
-          ))}
+          {history.map((h) => {
+            const active = histId === h.id;
+            const playing = active && histPlaying;
+            return (
+              <div key={h.id} className={`cs-hitem ${active ? 'active' : ''}`} role="button" tabIndex={0}
+                onClick={() => void toggleHistoryPlay(h.id)}>
+                <span className="cs-hcover" style={coverTint(h.hue)}>
+                  <CoverArt name={h.voiceName} hue={h.hue} kind={h.art} />
+                  {active && <i className="cs-hprog" style={{ height: `${Math.round(histProgress * 100)}%` }} />}
+                </span>
+                <span className="cs-hmeta">
+                  <b>{h.text}</b>
+                  <span>{h.voiceName} · {fmtDur(h.duration)} · {ago(h.createdAt)}</span>
+                </span>
+                <button className="cs-iconbtn" aria-label={playing ? '暂停' : '重播'}
+                  onClick={(e) => { e.stopPropagation(); void toggleHistoryPlay(h.id); }}>
+                  {playing ? <Pause size={13} /> : <Play size={13} />}
+                </button>
+                <button className="cs-iconbtn" aria-label="下载 WAV"
+                  onClick={(e) => { e.stopPropagation(); void downloadHistory(h.id); }}><Download size={13} /></button>
+                <button className="cs-iconbtn" aria-label="删除"
+                  onClick={(e) => { e.stopPropagation(); removeHistory(h.id); }}><Trash2 size={13} /></button>
+              </div>
+            );
+          })}
         </div>
-        {history.length > 0 && (
-          <button className="cs-drawer-clear" onClick={clearHistory}>清空历史</button>
-        )}
+        {histError && <div className="cs-hist-err">{histError}</div>}
+        <div className="cs-drawer-foot">
+          {histId && (
+            <button className="cs-drawer-clear" onClick={stopHistory}>停止播放</button>
+          )}
+          {history.length > 0 && (
+            <button className="cs-drawer-clear danger" onClick={clearHistory}>清空历史</button>
+          )}
+        </div>
       </aside>
     </>
   );

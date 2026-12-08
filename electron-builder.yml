@@ -20,7 +20,7 @@ extraResources:
 win:
   target: nsis
   signAndEditExecutable: false
-  artifactName: CosyVoice_Studio_0.3.7_Beta_Setup.${ext}
+  artifactName: CosyVoice_Studio_0.3.8_Beta_Setup.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -28,7 +28,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: CosyVoice Studio
-  artifactName: CosyVoice_Studio_0.3.7_Beta_Setup.${ext}
+  artifactName: CosyVoice_Studio_0.3.8_Beta_Setup.${ext}
   differentialPackage: false
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/

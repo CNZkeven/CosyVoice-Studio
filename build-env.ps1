@@ -1,0 +1,74 @@
+# Build the external inference-env archives (GPU / CPU) that the installer
+# expects. These are NOT bundled into the app: the NSIS payload has to stay
+# well under ~2 GB, so envs and models are shipped as separate .7z files.
+#
+# Usage (from the studio folder):
+#   powershell -ExecutionPolicy Bypass -File .\build-env.ps1
+#   powershell -ExecutionPolicy Bypass -File .\build-env.ps1 -Kind cpu -Version 0.3.8
+#   powershell -ExecutionPolicy Bypass -File .\build-env.ps1 -Force
+#
+# Output names must keep the CosyVoice_Env_GPU_* / CosyVoice_Env_CPU_* shape:
+# the settings page tells users to pick a file with that name.
+
+param(
+  [ValidateSet('gpu', 'cpu', 'all')]
+  [string]$Kind = 'all',
+  [string]$Version = '0.3.8',
+  [string]$OutDir = '',
+  [switch]$Force
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $OutDir) { $OutDir = Join-Path $root 'release' }
+if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir | Out-Null }
+
+$seven = Join-Path $root 'node_modules\7zip-bin\win\x64\7za.exe'
+if (-not (Test-Path $seven)) {
+  throw "7za.exe not found at $seven — run npm install first."
+}
+
+function Pack-Env {
+  param([string]$Stage, [string]$Name, [string[]]$Items)
+
+  if (-not (Test-Path $Stage)) { throw "stage folder missing: $Stage" }
+  foreach ($i in $Items) {
+    if (-not (Test-Path (Join-Path $Stage $i))) { throw "stage '$Stage' is missing '$i'" }
+  }
+
+  $dest = Join-Path $OutDir $Name
+  if ((Test-Path $dest) -and -not $Force) {
+    Write-Host "skip (exists): $dest  — use -Force to rebuild"
+    return
+  }
+  if (Test-Path $dest) { Remove-Item $dest -Force }
+
+  Write-Host "packing $Stage -> $dest"
+  Push-Location $Stage
+  try {
+    & $seven a -t7z -mx=9 -mfb=273 -ms=on -y $dest @Items
+    if ($LASTEXITCODE -ne 0) { throw "7za failed with exit code $LASTEXITCODE" }
+  } finally {
+    Pop-Location
+  }
+  $sizeGb = [math]::Round((Get-Item $dest).Length / 1GB, 2)
+  Write-Host ("done: {0} ({1} GB)" -f $dest, $sizeGb)
+}
+
+if ($Kind -eq 'gpu' -or $Kind -eq 'all') {
+  # GPU stage: embedded python (67 MB) + site-packages with CUDA torch (7.6 GB)
+  Pack-Env -Stage (Join-Path $root 'backend-stage') `
+           -Name "CosyVoice_Env_GPU_${Version}_Beta.7z" `
+           -Items @('python', 'site-packages')
+}
+
+if ($Kind -eq 'cpu' -or $Kind -eq 'all') {
+  # CPU stage: full python (site-packages inside python\Lib) + flat site-packages
+  Pack-Env -Stage (Join-Path $root 'backend-stage-cpu') `
+           -Name "CosyVoice_Env_CPU_${Version}_Beta.7z" `
+           -Items @('python', 'site-packages')
+}
+
+Write-Host ''
+Write-Host 'Note: bump EXPECTED_ENV_VERSION in electron/main.ts whenever the env'
+Write-Host 'layout or dependencies change, otherwise users never see the reinstall hint.'
