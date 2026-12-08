@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# build output (rebuildable from source)
+dist/
+dist-electron/
+release/
+node_modules/.vite/
+
+# staged inference envs / code copies (multi-GB, rebuildable)
+backend-stage/
+backend-stage-cpu/
+
+# dev-mode server data (may hold api_key, cloned voices, history)
+data/
+
+# misc
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

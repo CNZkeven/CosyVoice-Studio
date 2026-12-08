@@ -1,0 +1,20 @@
+{
+  "id": "ss",
+  "name": "苏苏",
+  "tags": [
+    "中文",
+    "女",
+    "元气"
+  ],
+  "hue": 340,
+  "art": "sunburst",
+  "cat": "hot",
+  "mode": "instruct2",
+  "instruct": "请非常开心地说这句话。",
+  "prompt_text": "在声音的世界里，每一种音色都有自己的温度。今天，我想把这段话送给你，愿它像老朋友的问候一样，轻轻落在你的耳边。",
+  "sample_rate": 24000,
+  "duration": 11.16,
+  "plays": "1.1万",
+  "source": "preset",
+  "created_at": 1792867265
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "id": "yue",
+    "name": "阿悦",
+    "cat": "hot"
+  },
+  {
+    "id": "ci",
+    "name": "磁器",
+    "cat": "hot"
+  },
+  {
+    "id": "xl",
+    "name": "晓岚",
+    "cat": "hot"
+  },
+  {
+    "id": "ds",
+    "name": "大山",
+    "cat": "hot"
+  },
+  {
+    "id": "ss",
+    "name": "苏苏",
+    "cat": "hot"
+  },
+  {
+    "id": "yj",
+    "name": "云杰",
+    "cat": "hot"
+  },
+  {
+    "id": "ym",
+    "name": "幺妹",
+    "cat": "dialect"
+  },
+  {
+    "id": "hj",
+    "name": "沪上阿姐",
+    "cat": "dialect"
+  },
+  {
+    "id": "hf",
+    "name": "海风",
+    "cat": "dialect"
+  },
+  {
+    "id": "jm",
+    "name": "津门大姨",
+    "cat": "dialect"
+  },
+  {
+    "id": "em2",
+    "name": "Emma",
+    "cat": "lang"
+  },
+  {
+    "id": "ht",
+    "name": "翔太",
+    "cat": "lang"
+  },
+  {
+    "id": "kg",
+    "name": "开心果",
+    "cat": "emo"
+  },
+  {
+    "id": "sy",
+    "name": "深夜电台",
+    "cat": "emo"
+  },
+  {
+    "id": "hyd",
+    "name": "火药桶",
+    "cat": "emo"
+  }
+]

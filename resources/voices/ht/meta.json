@@ -1,0 +1,20 @@
+{
+  "id": "ht",
+  "name": "翔太",
+  "tags": [
+    "日语",
+    "男",
+    "少年"
+  ],
+  "hue": 224,
+  "art": "zigzag",
+  "cat": "lang",
+  "mode": "cross_lingual",
+  "instruct": "",
+  "prompt_text": "コエ ノ セカイ デワ、タクサン ノ オモイ ガ コメラレテ イマス。コノ コエ ガ、アナタ ノ ヒル ニ、ヤサシク ハコバレマスヨウニ。",
+  "sample_rate": 24000,
+  "duration": 9.56,
+  "plays": "2.7万",
+  "source": "preset",
+  "created_at": 1792867380
+}

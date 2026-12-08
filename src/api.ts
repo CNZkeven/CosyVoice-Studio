@@ -1,0 +1,260 @@
+import type { Voice } from './types';
+
+let base = 'http://127.0.0.1:51701';
+let apiKey = '';
+
+export function setApiKey(key: string): void { apiKey = key; }
+
+function authHeaders(): Record<string, string> {
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+}
+
+export async function initBase(): Promise<string> {
+  if (window.studio) base = await window.studio.serverUrl();
+  return base;
+}
+
+export const baseUrl = () => base;
+
+export async function getHealth(): Promise<{ status: string; model: string; loaded: boolean; device: string }> {
+  const r = await fetch(`${base}/api/health`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('health failed');
+  return r.json();
+}
+
+export interface ModelEntry {
+  id: string;
+  label: string;
+  file: string;
+  size_gb: number;
+}
+
+export async function getModels(): Promise<{ current: string; models: ModelEntry[] }> {
+  const r = await fetch(`${base}/api/models`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('models failed');
+  return r.json();
+}
+
+export type KeepMode = 'always' | 'idle' | 'on_use';
+export type DevicePref = 'auto' | 'cpu' | `cuda:${number}`;
+
+export interface DeviceEntry {
+  id: string;
+  label: string;
+  available: boolean;
+  name?: string;
+}
+
+export interface SystemInfo {
+  os: string;
+  cpu: { name: string; cores: number };
+  ram_gb: number;
+  python: string;
+  pytorch: string;
+  cuda_runtime: string;
+  rocm: string;
+  driver: string;
+  onnxruntime: string;
+  torch_alloc_gb: number;
+  gpus: { index: number; name: string; vram_gb: number; driver: string; vram_used_gb: number; vram_total_gb: number; util_pct: number }[];
+}
+
+export async function getSystem(): Promise<SystemInfo> {
+  const r = await fetch(`${base}/api/system`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('system failed');
+  return r.json();
+}
+
+export async function getSettings(): Promise<{
+  keep_mode: KeepMode; idle_minutes: number; resident: string;
+  device: DevicePref; active_device: string; devices: DeviceEntry[];
+  auto_load: boolean; model_loaded: boolean;
+}> {
+  const r = await fetch(`${base}/api/settings`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('settings failed');
+  return r.json();
+}
+
+export async function postSettings(patch: { keep_mode?: KeepMode; device?: DevicePref; auto_load?: boolean }): Promise<{
+  keep_mode: KeepMode; resident: string; device: DevicePref; active_device: string;
+}> {
+  const r = await fetch(`${base}/api/settings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(patch),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail || 'settings failed');
+  return r.json();
+}
+
+export interface SynthLogEntry {
+  id: string;
+  ts: number;
+  source: 'local' | 'external';
+  ip: string;
+  voice: string;
+  text: string;
+  duration: number | null;
+  ok: boolean | null;
+}
+
+export interface ServiceConfig {
+  tts_enabled: boolean;
+  listen: 'local' | 'lan';
+  port: number;
+  configured_port: number;
+  restart_required: boolean | null;
+  urls: { local: string; lan: string | null; lan_ip: string };
+  auth_enabled: boolean;
+  api_key_set: boolean;
+  default_voice_id: string;
+  gen_defaults: {
+    stream: boolean; speed: number; top_k: number; flow_steps: number;
+    max_ratio: number; min_ratio: number; sent_min_len: number; text_frontend: boolean;
+  };
+}
+
+export async function getService(): Promise<ServiceConfig> {
+  const r = await fetch(`${base}/api/service`);
+  if (!r.ok) throw new Error('service failed');
+  return r.json();
+}
+
+export async function getSynthLog(): Promise<SynthLogEntry[]> {
+  const r = await fetch(`${base}/api/synth-log`);
+  if (!r.ok) throw new Error('synth-log failed');
+  return r.json();
+}
+
+export async function postService(patch: {
+  tts_enabled?: boolean;
+  listen?: 'local' | 'lan';
+  port?: number;
+  api_key?: string;
+  auth_enabled?: boolean;
+  default_voice_id?: string;
+  gen_defaults?: ServiceConfig['gen_defaults'];
+}): Promise<ServiceConfig> {
+  const r = await fetch(`${base}/api/service`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail || 'service failed');
+  return r.json();
+}
+
+export async function switchModel(id: string): Promise<void> {
+  const r = await fetch(`${base}/api/model`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ id }),
+  });
+  if (!r.ok) throw new Error((await r.json()).detail || 'switch failed');
+}
+
+export async function getVoices(): Promise<Voice[]> {
+  const r = await fetch(`${base}/api/voices`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('voices failed');
+  return r.json();
+}
+
+export function voiceSampleUrl(id: string): string {
+  return `${base}/api/voices/${id}/sample`;
+}
+
+export async function cloneVoice(file: File, promptText: string, name: string, tags: string): Promise<Voice> {
+  const fd = new FormData();
+  fd.append('wav', file);
+  fd.append('prompt_text', promptText);
+  fd.append('name', name);
+  fd.append('tags', tags);
+  const r = await fetch(`${base}/api/clone`, { method: 'POST', body: fd, headers: authHeaders() });
+  if (!r.ok) throw new Error((await r.json()).detail || 'clone failed');
+  return r.json();
+}
+
+export async function deleteVoice(id: string): Promise<void> {
+  const r = await fetch(`${base}/api/voices/${id}`, { method: 'DELETE', headers: authHeaders() });
+  if (!r.ok) throw new Error('delete failed');
+}
+
+export async function favoriteVoice(id: string, fav: boolean): Promise<void> {
+  const r = await fetch(`${base}/api/voices/${id}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ favorite: fav }),
+  });
+  if (!r.ok) throw new Error('update failed');
+}
+
+export interface GenParams {
+  voice_id: string;
+  text: string;
+  instruct?: string;
+  speed?: number;
+  seed?: number;
+  stream?: boolean;
+  top_k?: number;
+  flow_steps?: number;
+  max_ratio?: number;
+  min_ratio?: number;
+  text_frontend?: boolean;
+  sent_min_len?: number;
+}
+
+export interface GenMetrics {
+  first_ms: number;
+  total_ms: number;
+  duration: number;
+  rtf: number | null;
+}
+
+export interface StreamHandlers {
+  onStart(sampleRate: number): void;
+  onChunk(pcm: Int16Array): void;
+  onDone(metrics: GenMetrics): void;
+  onError(message: string): void;
+}
+
+export function streamTts(
+  req: GenParams,
+  h: StreamHandlers,
+): { promise: Promise<void>; cancel(): void } {
+  const tokenQ = apiKey ? `?token=${encodeURIComponent(apiKey)}` : '';
+  const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/api/ws${tokenQ}`);
+  let cancelled = false;
+  const promise = new Promise<void>((resolve) => {
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'tts', ...req }));
+    ws.onmessage = (ev) => {
+      if (cancelled) return;
+      if (typeof ev.data === 'string') {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'start') h.onStart(msg.sample_rate);
+        else if (msg.type === 'done') {
+          h.onDone({
+            first_ms: msg.first_ms ?? 0,
+            total_ms: msg.total_ms ?? 0,
+            duration: msg.duration ?? 0,
+            rtf: msg.rtf ?? null,
+          });
+          ws.close();
+          resolve();
+        } else if (msg.type === 'error') { h.onError(msg.message); ws.close(); resolve(); }
+      } else {
+        ev.data.arrayBuffer().then((buf: ArrayBuffer) => {
+          if (!cancelled) h.onChunk(new Int16Array(buf));
+        });
+      }
+    };
+    ws.onerror = () => { if (!cancelled) { h.onError('连接后端失败'); resolve(); } };
+    ws.onclose = () => resolve();
+  });
+  return {
+    promise,
+    cancel() {
+      cancelled = true;
+      try { ws.close(); } catch { /* noop */ }
+    },
+  };
+}

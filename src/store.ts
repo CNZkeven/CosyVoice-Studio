@@ -1,0 +1,436 @@
+import { create } from 'zustand';
+import type { Voice, HistoryItem, GenStatus, ModelEntry } from './types';
+import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig } from './api';
+import { INSTRUCT_CHIPS } from './types';
+import * as api from './api';
+import { StreamPlayer } from './audio';
+import { idbPut, idbDel, idbClear } from './idb';
+
+type View = 'square' | 'stream' | 'clone' | 'history' | 'settings';
+
+const SAMPLE_RATE = 24000;
+const WAVE_BARS = 48;
+
+function buildWaveBars(rms: number[]): number[] {
+  const bars: number[] = [];
+  const per = Math.max(1, Math.ceil(rms.length / WAVE_BARS));
+  for (let i = 0; i < WAVE_BARS; i++) {
+    const slice = rms.slice(i * per, (i + 1) * per);
+    const v = slice.length ? slice.reduce((a, c) => a + c, 0) / slice.length : 0.02;
+    bars.push(Math.max(0.08, Math.min(1, v * 3.4)));
+  }
+  return bars;
+}
+
+function buildWavBlob(pcm: Int16Array[]): Blob {
+  const total = pcm.reduce((a, c) => a + c.length, 0);
+  const buf = new ArrayBuffer(44 + total * 2);
+  const view = new DataView(buf);
+  const w = (off: number, str: string) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); view.setUint32(4, 36 + total * 2, true); w(8, 'WAVE');
+  w(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  w(36, 'data'); view.setUint32(40, total * 2, true);
+  let off = 44;
+  pcm.forEach((c) => { for (let i = 0; i < c.length; i++) view.setInt16(off + i * 2, c[i], true); off += c.length * 2; });
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function fmt(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `0${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function loadLocalApiKey(): string {
+  return localStorage.getItem('cosy-api-key') || '';
+}
+
+// module-scoped audio session (not part of reactive state)
+const player = new StreamPlayer();
+let pcmChunks: Int16Array[] = [];
+let rmsHist: number[] = [];
+let lastBlob: Blob | null = null;
+let cancelHandle: { cancel(): void } | null = null;
+let rafId = 0;
+
+interface StudioState {
+  view: View;
+  theme: 'light' | 'dark';
+  serverOnline: boolean;
+  health: { status: string; model: string; loaded: boolean; device: string } | null;
+  models: ModelEntry[];
+  modelSwitching: boolean;
+  modelError: string | null;
+  keepMode: KeepMode;
+  resident: string;
+  keepSaving: boolean;
+  devicePref: DevicePref;
+  activeDevice: string;
+  devices: DeviceEntry[];
+  deviceSaving: boolean;
+  sysInfo: SystemInfo | null;
+  voices: Voice[];
+  currentVoiceId: string;
+  search: string;
+
+  text: string;
+  chips: string[]; // selected chip labels
+  status: GenStatus;
+  genProgress: number; // 0..1 received
+  playProgress: number; // 0..1 played
+  pcmError: string | null;
+  waveBars: number[];
+  liveBars: number;
+  playedRatio: number;
+  timeLabel: string;
+  paused: boolean;
+  hasAudio: boolean;
+  lastMetrics: GenMetrics | null;
+  serviceConfig: ServiceConfig | null;
+  localApiKey: string;
+
+  history: HistoryItem[];
+  historyOpen: boolean;
+  modalVoice: Voice | null;
+
+  setView(v: View): void;
+  setServiceConfig(patch: Parameters<typeof api.postService>[0]): Promise<void>;
+  setLocalApiKey(key: string): void;
+  generate(): Promise<void>;
+  cancelGenerate(): void;
+  togglePlay(): Promise<void>;
+  replay(): void;
+  downloadWav(): void;
+  toggleTheme(): void;
+  bootstrap(): Promise<void>;
+  refreshVoices(): Promise<void>;
+  switchModel(id: string): Promise<void>;
+  setKeepMode(mode: KeepMode): Promise<void>;
+  setDevicePref(pref: DevicePref): Promise<void>;
+  loadSystemInfo(): Promise<void>;
+  refreshResidency(): Promise<void>;
+  selectVoice(id: string): void;
+  setSearch(s: string): void;
+  setText(t: string): void;
+  toggleChip(label: string, group: string): void;
+  setHistoryOpen(open: boolean): void;
+  setModalVoice(v: Voice | null): void;
+  addHistory(item: HistoryItem): void;
+  removeHistory(id: string): void;
+  clearHistory(): void;
+  setStatus(s: GenStatus, patch?: Partial<StudioState>): void;
+}
+
+const HISTORY_KEY = 'cosy-studio-history';
+
+function loadHistory(): HistoryItem[] {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(items: HistoryItem[]): void {
+  // blobs are not JSON-serializable; persist metadata only
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(items.map(({ audio, ...rest }) => rest)));
+}
+
+export const useStudio = create<StudioState>((set, get) => ({
+  view: 'square',
+  theme: (localStorage.getItem('cosy-studio-theme') as 'light' | 'dark') || 'light',
+  serverOnline: false,
+  health: null,
+  models: [],
+  modelSwitching: false,
+  modelError: null,
+  keepMode: 'always',
+  resident: 'cuda',
+  keepSaving: false,
+  devicePref: 'auto' as DevicePref,
+  activeDevice: 'cpu',
+  devices: [],
+  deviceSaving: false,
+  sysInfo: null,
+  voices: [],
+  currentVoiceId: '',
+  search: '',
+
+  text: '收到好友从远方寄来的生日礼物，那份意外的惊喜与深深的祝福，让我心中充满了甜蜜的快乐。',
+  chips: [],
+  status: 'idle',
+  genProgress: 0,
+  playProgress: 0,
+  pcmError: null,
+  waveBars: Array.from({ length: WAVE_BARS }, () => 0.16),
+  liveBars: 0,
+  playedRatio: 0,
+  timeLabel: '00:00 / 00:00',
+  paused: false,
+  hasAudio: false,
+  lastMetrics: null,
+  serviceConfig: null,
+  localApiKey: loadLocalApiKey(),
+
+  history: loadHistory(),
+  historyOpen: false,
+  modalVoice: null,
+
+  setView: (view) => set({ view }),
+  setServiceConfig: async (patch) => {
+    try {
+      const cfg = await api.postService(patch);
+      set({ serviceConfig: cfg });
+    } catch { /* keep previous */ }
+  },
+  setLocalApiKey: (key) => {
+    localStorage.setItem('cosy-api-key', key);
+    api.setApiKey(key);
+    set({ localApiKey: key });
+  },
+  cancelGenerate: () => {
+    cancelHandle?.cancel();
+    cancelHandle = null;
+    cancelAnimationFrame(rafId);
+    set({ status: 'idle', timeLabel: '00:00 / 00:00' });
+  },
+  generate: async () => {
+    const st = get();
+    const voice = st.voices.find((v) => v.id === st.currentVoiceId) || st.voices[0];
+    if (!voice || !st.text.trim()) return;
+    if (st.status === 'generating') { get().cancelGenerate(); return; }
+
+    await player.ensure(SAMPLE_RATE);
+    player.clear();
+    pcmChunks = [];
+    rmsHist = [];
+    lastBlob = null;
+    set({
+      status: 'generating', genProgress: 0, liveBars: 0, playedRatio: 0, paused: false,
+      hasAudio: false, lastMetrics: null,
+      waveBars: Array.from({ length: WAVE_BARS }, () => 0.16),
+      timeLabel: '生成中 00:00',
+    });
+
+    const chipInstruct = INSTRUCT_CHIPS.filter((c) => st.chips.includes(c.label)).map((c) => c.instruct).join(' ');
+    const req: GenParams = {
+      voice_id: voice.id, text: st.text, instruct: chipInstruct,
+      seed: Math.floor(Math.random() * 1e8),
+    };
+
+    const handle = api.streamTts(req, {
+      onStart: () => { /* player ensured */ },
+      onChunk: (pcm) => {
+        pcmChunks.push(pcm);
+        player.push(pcm);
+        let sum = 0;
+        for (let i = 0; i < pcm.length; i++) sum += (pcm[i] / 32768) ** 2;
+        rmsHist.push(Math.sqrt(sum / pcm.length));
+        set({
+          liveBars: get().liveBars + 1,
+          hasAudio: true,
+          genProgress: Math.min(0.96, player.receivedSec / (player.receivedSec + 0.9)),
+        });
+      },
+      onDone: (metrics) => {
+        lastBlob = buildWavBlob(pcmChunks);
+        // one id for both IndexedDB key and history entry, otherwise the
+        // two Date.now() calls can differ and replay after restart breaks
+        const historyId = `h_${Date.now()}`;
+        void idbPut(historyId, lastBlob);
+        get().addHistory({
+          id: historyId,
+          voiceId: voice.id, voiceName: voice.name, hue: voice.hue, art: voice.art,
+          text: st.text, chips: st.chips, duration: metrics.duration,
+          createdAt: Date.now(), audio: lastBlob,
+        });
+        set({
+          status: 'playing', lastMetrics: metrics,
+          waveBars: buildWaveBars(rmsHist),
+          timeLabel: `00:00 / ${fmt(metrics.duration)}`,
+        });
+        const paint = () => {
+          const total = Math.max(0.1, player.receivedSec);
+          set({ playedRatio: Math.min(1, player.playedSec / total), timeLabel: `${fmt(player.playedSec)} / ${fmt(total)}` });
+          if (!player.paused && player.done) { set({ status: 'idle', paused: false }); return; }
+          rafId = requestAnimationFrame(paint);
+        };
+        rafId = requestAnimationFrame(paint);
+      },
+      onError: (msg) => set({ status: 'idle', timeLabel: msg }),
+    });
+    cancelHandle = handle;
+    void handle.promise.then(() => { if (get().status === 'generating') set({ status: 'idle' }); });
+  },
+  togglePlay: async () => {
+    if (pcmChunks.length === 0) return;
+    if (player.paused) {
+      await player.resume();
+      set({ paused: false, status: 'playing' });
+      const paint = () => {
+        const total = Math.max(0.1, player.receivedSec);
+        set({ playedRatio: Math.min(1, player.playedSec / total), timeLabel: `${fmt(player.playedSec)} / ${fmt(total)}` });
+        if (!player.paused && player.done) { set({ status: 'idle', paused: false }); return; }
+        rafId = requestAnimationFrame(paint);
+      };
+      rafId = requestAnimationFrame(paint);
+    } else if (get().status === 'playing') {
+      player.pause();
+      cancelAnimationFrame(rafId);
+      set({ paused: true });
+    }
+  },
+  replay: () => {
+    if (pcmChunks.length === 0) return;
+    void player.ensure(SAMPLE_RATE).then(() => {
+      player.clear();
+      pcmChunks.forEach((c) => player.push(c));
+      set({ status: 'playing', paused: false });
+      const paint = () => {
+        const total = Math.max(0.1, player.receivedSec);
+        set({ playedRatio: Math.min(1, player.playedSec / total), timeLabel: `${fmt(player.playedSec)} / ${fmt(total)}` });
+        if (!player.paused && player.done) { set({ status: 'idle', paused: false }); return; }
+        rafId = requestAnimationFrame(paint);
+      };
+      rafId = requestAnimationFrame(paint);
+    });
+  },
+  downloadWav: () => {
+    if (pcmChunks.length === 0) return;
+    const total = pcmChunks.reduce((a, c) => a + c.length, 0);
+    const buf = new ArrayBuffer(44 + total * 2);
+    const view = new DataView(buf);
+    const w = (off: number, str: string) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); view.setUint32(4, 36 + total * 2, true); w(8, 'WAVE');
+    w(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    w(36, 'data'); view.setUint32(40, total * 2, true);
+    let off = 44;
+    pcmChunks.forEach((c) => { for (let i = 0; i < c.length; i++) view.setInt16(off + i * 2, c[i], true); off += c.length * 2; });
+    const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cosyvoice_${Date.now()}.wav`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+  toggleTheme: () => {
+    const theme = get().theme === 'light' ? 'dark' : 'light';
+    localStorage.setItem('cosy-studio-theme', theme);
+    set({ theme });
+  },
+  bootstrap: async () => {
+    try {
+      await api.initBase();
+      const health = await api.getHealth();
+      const voices = await api.getVoices();
+      let models: ModelEntry[] = [];
+      try { models = (await api.getModels()).models; } catch { /* older server */ }
+      let settings: Awaited<ReturnType<typeof api.getSettings>> | null = null;
+      try { settings = await api.getSettings(); } catch { /* noop */ }
+      let service: ServiceConfig | null = null;
+      try { service = await api.getService(); } catch { /* noop */ }
+      if (service?.auth_enabled && get().localApiKey) api.setApiKey(get().localApiKey);
+      set({
+        serverOnline: true,
+        health,
+        voices,
+        models,
+        keepMode: settings?.keep_mode ?? 'always',
+        resident: settings?.resident ?? 'cuda',
+        devicePref: settings?.device ?? 'auto',
+        activeDevice: settings?.active_device ?? 'cpu',
+        devices: settings?.devices ?? [],
+        serviceConfig: service,
+        currentVoiceId: get().currentVoiceId || voices[0]?.id || '',
+      });
+    } catch {
+      set({ serverOnline: false });
+    }
+  },
+  refreshVoices: async () => {
+    try {
+      set({ voices: await api.getVoices() });
+    } catch { /* offline */ }
+  },
+  switchModel: async (id) => {
+    if (get().modelSwitching) return;
+    set({ modelSwitching: true, modelError: null });
+    try {
+      await api.switchModel(id);
+      const health = await api.getHealth();
+      let models: ModelEntry[] = [];
+      try { models = (await api.getModels()).models; } catch { /* noop */ }
+      set({ health, models });
+    } catch (e) {
+      set({ modelError: e instanceof Error ? e.message : '切换失败' });
+    } finally {
+      set({ modelSwitching: false });
+    }
+  },
+  setKeepMode: async (mode) => {
+    if (get().keepSaving) return;
+    set({ keepSaving: true });
+    try {
+      const r = await api.postSettings({ keep_mode: mode });
+      set({ keepMode: r.keep_mode, resident: r.resident });
+    } catch { /* keep previous */ }
+    finally { set({ keepSaving: false }); }
+  },
+  setDevicePref: async (pref) => {
+    if (get().deviceSaving) return;
+    set({ deviceSaving: true });
+    try {
+      const r = await api.postSettings({ device: pref });
+      set({ devicePref: r.device, activeDevice: r.active_device, resident: r.resident });
+    } catch { /* keep previous */ }
+    finally { set({ deviceSaving: false }); }
+  },
+  refreshResidency: async () => {
+    try {
+      const s = await api.getSettings();
+      set({ resident: s.resident, keepMode: s.keep_mode, activeDevice: s.active_device, devices: s.devices });
+    } catch { /* noop */ }
+  },
+  loadSystemInfo: async () => {
+    try { set({ sysInfo: await api.getSystem() }); } catch { /* noop */ }
+  },
+  selectVoice: (id) => set({ currentVoiceId: id }),
+  setSearch: (search) => set({ search }),
+  setText: (text) => set({ text }),
+  toggleChip: (label, group) => {
+    const chips = [...get().chips];
+    const idx = chips.indexOf(label);
+    if (idx >= 0) {
+      chips.splice(idx, 1);
+    } else {
+      INSTRUCT_CHIPS.filter((c) => c.group === group && c.label !== label).forEach((c) => {
+        const i = chips.indexOf(c.label);
+        if (i >= 0) chips.splice(i, 1);
+      });
+      chips.push(label);
+    }
+    set({ chips });
+  },
+  setHistoryOpen: (historyOpen) => set({ historyOpen }),
+  setModalVoice: (modalVoice) => set({ modalVoice }),
+  addHistory: (item) => {
+    const history = [item, ...get().history].slice(0, 100);
+    saveHistory(history);
+    set({ history });
+  },
+  removeHistory: (id) => {
+    const history = get().history.filter((h) => h.id !== id);
+    saveHistory(history);
+    void idbDel(id);
+    set({ history });
+  },
+  clearHistory: () => {
+    saveHistory([]);
+    void idbClear();
+    set({ history: [] });
+  },
+  setStatus: (status, patch) => set({ status, ...patch }),
+}));

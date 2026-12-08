@@ -1,0 +1,367 @@
+import { app, BrowserWindow, ipcMain } from 'electron';
+import { spawn, ChildProcess } from 'node:child_process';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
+import * as http from 'node:http';
+
+const IS_DEV = !!process.env.VITE_DEV;
+
+let win: BrowserWindow | null = null;
+let serverProc: ChildProcess | null = null;
+
+// supported layouts for a custom full-backend dir: backend-stage style
+// (root/python/python.exe + root/site-packages) or cosyvoice-checkout style
+// (root/.venv/Scripts/python.exe), both with server/app.py
+function findPythonIn(root: string): string | null {
+  const cands = [
+    path.join(root, 'python', 'python.exe'),
+    path.join(root, '.venv', 'Scripts', 'python.exe'),
+    path.join(root, 'venv', 'Scripts', 'python.exe'),
+    path.join(root, 'Scripts', 'python.exe'),
+  ];
+  return cands.find((c) => fs.existsSync(c)) || null;
+}
+
+function isDevCheckout(dir: string): boolean {
+  return fs.existsSync(path.join(dir, '.venv', 'Scripts', 'python.exe'));
+}
+
+function codeDir(): string {
+  const dev = path.resolve(__dirname, '..', '..', 'CosyVoice');
+  const packaged = path.resolve(process.resourcesPath, 'backend');
+  if (IS_DEV && fs.existsSync(path.join(dev, 'server', 'app.py'))) return dev;
+  if (fs.existsSync(path.join(packaged, 'server', 'app.py'))) return packaged;
+  return fs.existsSync(path.join(dev, 'server', 'app.py')) ? dev : packaged;
+}
+
+function gpuEnvDir(): string {
+  return path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'env-gpu');
+}
+
+function cpuEnvDir(): string {
+  return IS_DEV
+    ? path.resolve(__dirname, '..', '..', 'backend-stage-cpu')
+    : path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'env-cpu');
+}
+
+function resolveBackend(): { code: string; python: string; envPath: string; kind: 'gpu' | 'cpu' } | null {
+  const gpu = gpuEnvDir();
+  if (fs.existsSync(path.join(gpu, 'python', 'python.exe'))) {
+    return { code: codeDir(), python: path.join(gpu, 'python', 'python.exe'), envPath: path.join(gpu, 'site-packages'), kind: 'gpu' };
+  }
+  const cpu = cpuEnvDir();
+  if (fs.existsSync(path.join(cpu, 'python', 'python.exe'))) {
+    return { code: codeDir(), python: path.join(cpu, 'python', 'python.exe'), envPath: path.join(cpu, 'site-packages'), kind: 'cpu' };
+  }
+  // dev fallback: checkout with .venv
+  const dev = path.resolve(__dirname, '..', '..', 'CosyVoice');
+  if (isDevCheckout(dev) && fs.existsSync(path.join(dev, 'server', 'app.py'))) {
+    return { code: dev, python: path.join(dev, '.venv', 'Scripts', 'python.exe'), envPath: '', kind: 'cpu' };
+  }
+  return null;
+}
+
+function voiceDir(): string {
+  const bundled = path.resolve(process.resourcesPath, 'voices');
+  if (IS_DEV) return path.resolve(__dirname, '..', '..', 'studio', 'resources', 'voices');
+  return fs.existsSync(bundled) ? bundled : path.resolve(__dirname, '..', '..', 'studio', 'resources', 'voices');
+}
+
+function userDir(): string {
+  return app.getPath('userData');
+}
+
+const EXPECTED_ENV_VERSION = 1;
+
+function readAutoLoad(): boolean {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(userDir(), 'settings.json'), 'utf-8')).auto_load;
+    return v === undefined ? true : !!v;
+  } catch {
+    return true;
+  }
+}
+
+function readConfiguredPort(): number {
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(userDir(), 'settings.json'), 'utf-8')).port;
+    if (Number.isInteger(p) && p >= 1024 && p <= 65535) return p;
+  } catch { /* default */ }
+  return 51701;
+}
+
+let serverPort = 51701;
+const serverUrlNow = () => `http://127.0.0.1:${serverPort}`;
+
+function healthCheck(timeoutMs: number): Promise<boolean> {
+  const started = Date.now();
+  return new Promise((resolve) => {
+    const ping = () => {
+      const req = http.get(`${serverUrlNow()}/api/health`, (res) => {
+        res.resume();
+        if (res.statusCode === 200) resolve(true);
+        else retry();
+      });
+      req.on('error', retry);
+      req.setTimeout(2000, () => { req.destroy(); retry(); });
+    };
+    const retry = () => {
+      if (Date.now() - started > timeoutMs) resolve(false);
+      else setTimeout(ping, 1200);
+    };
+    ping();
+  });
+}
+
+async function ensureServer(): Promise<boolean> {
+  serverPort = readConfiguredPort();
+  if (await healthCheck(2500)) {
+    console.log('[main] server already running, reusing');
+    return true;
+  }
+  const backend = resolveBackend();
+  if (!backend) {
+    console.error('[main] no backend code/env found');
+    return false;
+  }
+  const py = backend.python;
+  if (!fs.existsSync(py)) {
+    console.error('[main] python not found:', py);
+    return false;
+  }
+  const envPath = path.dirname(py);
+  serverProc = spawn(py, ['server/app.py'], {
+    cwd: backend.code,
+    env: {
+      ...process.env,
+      PATH: envPath + path.delimiter + (process.env.PATH || ''),
+      COSYVOICE_PORT: String(serverPort),
+      COSYVOICE_VOICE_DIR: voiceDir(),
+      COSYVOICE_USER_DIR: userDir(),
+      PYTHONUNBUFFERED: '1',
+      PYTHONNOUSERSITE: '1',
+      PYTHONPATH: backend.envPath,
+      COSYVOICE_LAZY: readAutoLoad() ? '0' : '1',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  serverProc.stdout?.on('data', (d) => process.stdout.write(`[py] ${d}`));
+  serverProc.stderr?.on('data', (d) => process.stderr.write(`[py] ${d}`));
+  serverProc.on('exit', (code) => {
+    console.log('[main] server exited with', code);
+    serverProc = null;
+  });
+  return healthCheck(180_000);
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 980,
+    minHeight: 660,
+    frame: false,
+    backgroundColor: '#F6F3EF',
+    titleBarStyle: 'hidden',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.on('maximize', () => win?.webContents.send('window:maximized', true));
+  win.on('unmaximize', () => win?.webContents.send('window:maximized', false));
+  if (IS_DEV) {
+    win.loadURL('http://localhost:5173');
+    win.webContents.openDevTools({ mode: 'detach' });
+  } else {
+    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+}
+
+ipcMain.handle('win:minimize', () => win?.minimize());
+ipcMain.handle('win:maximize', () => (win?.isMaximized() ? win?.unmaximize() : win?.maximize()));
+ipcMain.handle('win:close', () => win?.close());
+ipcMain.handle('server:url', () => serverUrlNow());
+
+// One-time GPU inference env installation: extract .7z/.zip into
+// %LOCALAPPDATA%\CosyVoiceStudio\env-gpu using the bundled 7za.
+ipcMain.handle('backend:install', async (_e, archivePath: string, kind: 'gpu' | 'cpu') => {
+  if (!archivePath || !fs.existsSync(archivePath)) return { ok: false, message: '找不到推理环境包文件' };
+  if (kind !== 'gpu' && kind !== 'cpu') return { ok: false, message: '未知的环境类型' };
+  const sevenZip = path.resolve(process.resourcesPath, 'tools', '7za.exe');
+  const fallbackZip = path.resolve(__dirname, '..', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
+  const tool = fs.existsSync(sevenZip) ? sevenZip : fallbackZip;
+  if (!fs.existsSync(tool)) return { ok: false, message: '内置解压工具缺失' };
+  const base = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio');
+  const tmp = path.join(base, 'env-extract');
+  const dest = path.join(base, kind === 'gpu' ? 'env-gpu' : 'env-cpu');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  const code = await new Promise<number>((resolve) => {
+    const p = spawn(tool, ['x', '-y', `-o${tmp}`, archivePath], { stdio: 'ignore' });
+    p.on('exit', (c) => resolve(c ?? 1));
+    p.on('error', () => resolve(1));
+  });
+  if (code !== 0) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { ok: false, message: `解压失败（exit ${code}）` };
+  }
+  // archive contains python/ + site-packages/ (optionally nested in one root dir)
+  let src = tmp;
+  const entries = fs.readdirSync(tmp);
+  if (entries.length === 1 && fs.statSync(path.join(tmp, entries[0])).isDirectory()) src = path.join(tmp, entries[0]);
+  if (!fs.existsSync(path.join(src, 'python', 'python.exe'))) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { ok: false, message: '推理环境包结构不正确（缺少 python/python.exe）' };
+  }
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.renameSync(src, dest);
+  fs.writeFileSync(path.join(dest, 'env-meta.json'), JSON.stringify({ env_version: EXPECTED_ENV_VERSION, kind, installed_at: Date.now() }));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return { ok: true, message: (kind === 'gpu' ? 'GPU' : 'CPU') + ' 推理环境安装完成，请重启应用', dir: dest };
+});
+
+ipcMain.handle('backend:uninstall', (_e, kind: 'gpu' | 'cpu') => {
+  const dir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', kind === 'gpu' ? 'env-gpu' : 'env-cpu');
+  if (!fs.existsSync(dir)) return { ok: false, message: '该环境未安装' };
+  serverProc?.kill();
+  serverProc = null;
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { ok: true, message: '已卸载，重启应用生效' };
+});
+
+function readEnvVersion(kind: 'gpu' | 'cpu'): number {
+  try {
+    const dir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', kind === 'gpu' ? 'env-gpu' : 'env-cpu');
+    return JSON.parse(fs.readFileSync(path.join(dir, 'env-meta.json'), 'utf-8')).env_version ?? 1;
+  } catch {
+    return 1; // legacy installs assumed compatible
+  }
+}
+
+ipcMain.handle('backend:status', () => {
+  const b = resolveBackend();
+  const la = process.env.LOCALAPPDATA || '';
+  const gpuInstalled = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-gpu', 'python', 'python.exe'));
+  const cpuInstalled = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-cpu', 'python', 'python.exe'));
+  const gpuVer = gpuInstalled ? readEnvVersion('gpu') : 0;
+  const cpuVer = cpuInstalled ? readEnvVersion('cpu') : 0;
+  return {
+    installed: !!b,
+    dir: b?.code || '',
+    envKind: b?.kind || 'none',
+    envDir: b?.envPath || '',
+    gpuInstalled, cpuInstalled,
+    gpuCompatible: !gpuInstalled || gpuVer >= EXPECTED_ENV_VERSION,
+    cpuCompatible: !cpuInstalled || cpuVer >= EXPECTED_ENV_VERSION,
+    autoLoad: readAutoLoad(),
+  };
+});
+
+// pick + validate an external backend directory (user's own CosyVoice env)
+function extractArchive(archivePath: string, tmp: string): Promise<number> {
+  const sevenZip = path.resolve(process.resourcesPath, 'tools', '7za.exe');
+  const fallbackZip = path.resolve(__dirname, '..', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
+  const tool = fs.existsSync(sevenZip) ? sevenZip : fallbackZip;
+  if (!fs.existsSync(tool)) return Promise.resolve(1);
+  return new Promise<number>((resolve) => {
+    const p = spawn(tool, ['x', '-y', '-bsp1', `-o${tmp}`, archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+    p.stdout?.on('data', (d) => {
+      const matches = String(d).match(/(\d{1,3})%/g);
+      if (matches && win && !win.isDestroyed()) {
+        const pct = parseInt(matches[matches.length - 1], 10);
+        if (Number.isFinite(pct)) win.webContents.send('install:progress', pct);
+      }
+    });
+    p.on('exit', (c) => resolve(c ?? 1));
+    p.on('error', () => resolve(1));
+  });
+}
+
+function collapseSingleRoot(tmp: string): string {
+  const entries = fs.readdirSync(tmp);
+  if (entries.length === 1 && fs.statSync(path.join(tmp, entries[0])).isDirectory()) {
+    return path.join(tmp, entries[0]);
+  }
+  return tmp;
+}
+
+ipcMain.handle('models:install', async (_e, archivePath: string) => {
+  if (!archivePath || !fs.existsSync(archivePath)) return { ok: false, message: '找不到模型包文件' };
+  const base = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio');
+  const modelsRoot = path.join(base, 'models');
+  const tmp = path.join(base, 'models-extract');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  const code = await extractArchive(archivePath, tmp);
+  if (code !== 0) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { ok: false, message: `解压失败（exit ${code}）` };
+  }
+  const src = collapseSingleRoot(tmp);
+  // locate the dir holding cosyvoice3.yaml (up to 3 levels deep)
+  let modelDir: string | null = null;
+  const findYaml = (root: string, depth: number): string | null => {
+    if (fs.existsSync(path.join(root, 'cosyvoice3.yaml'))) return root;
+    if (depth >= 3) return null;
+    for (const e of fs.readdirSync(root)) {
+      const p = path.join(root, e);
+      if (fs.statSync(p).isDirectory()) {
+        const r = findYaml(p, depth + 1);
+        if (r) return r;
+      }
+    }
+    return null;
+  };
+  modelDir = findYaml(src, 0);
+  if (!modelDir) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { ok: false, message: '模型包结构不正确（未找到 cosyvoice3.yaml）' };
+  }
+  const dest = path.join(modelsRoot, path.basename(modelDir));
+  fs.mkdirSync(modelsRoot, { recursive: true });
+  if (fs.existsSync(dest)) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { ok: true, message: '模型已存在，无需重复安装', dir: dest };
+  }
+  try {
+    fs.renameSync(modelDir, dest);
+  } catch {
+    // cross-device fallback: manual move
+    fs.cpSync(modelDir, dest, { recursive: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  return { ok: true, message: '模型安装完成，请重启应用', dir: dest };
+});
+
+ipcMain.handle('models:status', () => {
+  const cands = [
+    process.env.COSYVOICE_MODEL_DIR || '',
+    path.resolve(process.resourcesPath, 'backend', 'pretrained_models', 'Fun-CosyVoice3-0.5B'),
+    path.resolve(__dirname, '..', '..', 'CosyVoice', 'pretrained_models', 'Fun-CosyVoice3-0.5B'),
+    path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models', 'Fun-CosyVoice3-0.5B'),
+  ];
+  for (const c of cands) {
+    if (c && fs.existsSync(path.join(c, 'cosyvoice3.yaml'))) return { found: true, dir: c };
+  }
+  return { found: false, dir: '' };
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  void ensureServer().then((ok) => {
+    if (!ok) console.error('[main] WARNING: backend not healthy, UI will show offline state');
+  });
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  serverProc?.kill();
+});

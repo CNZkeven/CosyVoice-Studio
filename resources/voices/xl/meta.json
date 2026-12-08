@@ -1,0 +1,20 @@
+{
+  "id": "xl",
+  "name": "晓岚",
+  "tags": [
+    "中文",
+    "女",
+    "新闻"
+  ],
+  "hue": 262,
+  "art": "petals",
+  "cat": "hot",
+  "mode": "zero_shot",
+  "instruct": "",
+  "prompt_text": "在声音的世界里，每一种音色都有自己的温度。今天，我想把这段话送给你，愿它像老朋友的问候一样，轻轻落在你的耳边。",
+  "sample_rate": 24000,
+  "duration": 10.36,
+  "plays": "1.5万",
+  "source": "preset",
+  "created_at": 1792867245
+}

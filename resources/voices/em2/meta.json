@@ -1,0 +1,20 @@
+{
+  "id": "em2",
+  "name": "Emma",
+  "tags": [
+    "英语",
+    "女",
+    "纪录片"
+  ],
+  "hue": 268,
+  "art": "sunburst",
+  "cat": "lang",
+  "mode": "cross_lingual",
+  "instruct": "",
+  "prompt_text": "Every voice tells a story. This one carries the quiet confidence of a late night radio host, walking you through the city that never sleeps.",
+  "sample_rate": 24000,
+  "duration": 10.52,
+  "plays": "6.1万",
+  "source": "preset",
+  "created_at": 1792867356
+}

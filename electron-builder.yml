@@ -1,0 +1,34 @@
+appId: com.cosyvoice.studio
+productName: CosyVoice Studio
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+extraResources:
+  - from: resources/voices
+    to: voices
+  - from: node_modules/7zip-bin/win/x64/7za.exe
+    to: tools/7za.exe
+  - from: backend-stage/server
+    to: backend/server
+  - from: backend-stage/cosyvoice
+    to: backend/cosyvoice
+  - from: backend-stage/third_party
+    to: backend/third_party
+win:
+  target: nsis
+  signAndEditExecutable: false
+  artifactName: CosyVoice_Studio_0.3.7_Beta_Setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CosyVoice Studio
+  artifactName: CosyVoice_Studio_0.3.7_Beta_Setup.${ext}
+  differentialPackage: false
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/

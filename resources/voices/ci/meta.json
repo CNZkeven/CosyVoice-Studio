@@ -1,0 +1,20 @@
+{
+  "id": "ci",
+  "name": "磁器",
+  "tags": [
+    "中文",
+    "男",
+    "磁力"
+  ],
+  "hue": 16,
+  "art": "rings",
+  "cat": "hot",
+  "mode": "cross_lingual",
+  "instruct": "",
+  "prompt_text": "在声音的世界里，每一种音色都有自己的温度。今天，我想把这段话送给你，愿它像老朋友的问候一样，轻轻落在你的耳边。",
+  "sample_rate": 24000,
+  "duration": 11.92,
+  "plays": "1.8万",
+  "source": "preset",
+  "created_at": 1792867088
+}

@@ -1,0 +1,20 @@
+{
+  "id": "ds",
+  "name": "大山",
+  "tags": [
+    "东北",
+    "男",
+    "幽默"
+  ],
+  "hue": 206,
+  "art": "dots",
+  "cat": "hot",
+  "mode": "instruct2",
+  "instruct": "请用东北话表达。",
+  "prompt_text": "在声音的世界里，每一种音色都有自己的温度。今天，我想把这段话送给你，愿它像老朋友的问候一样，轻轻落在你的耳边。",
+  "sample_rate": 24000,
+  "duration": 11.6,
+  "plays": "1.2万",
+  "source": "preset",
+  "created_at": 1792867256
+}
