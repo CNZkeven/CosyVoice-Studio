@@ -2,6 +2,7 @@
   "name": "cosyvoice-studio",
   "version": "0.3.8",
   "description": "CosyVoice3 Studio - a music-player style TTS workbench",
+  "author": "Yuukisnow",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && tsc -p electron/tsconfig.json && cross-env VITE_DEV=1 electron .\"",

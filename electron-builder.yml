@@ -2,6 +2,7 @@ appId: com.cosyvoice.studio
 productName: CosyVoice Studio
 directories:
   output: release
+afterPack: scripts/after-pack.cjs
 files:
   - dist/**
   - dist-electron/**
@@ -19,6 +20,9 @@ extraResources:
     to: backend/third_party
 win:
   target: nsis
+  icon: build/icon.ico
+  # true would force a winCodeSign download+extract, which needs symlink rights
+  # we don't have here; scripts/after-pack.cjs applies the icon with rcedit instead.
   signAndEditExecutable: false
   artifactName: CosyVoice_Studio_0.3.8_Beta_Setup.${ext}
 nsis:
@@ -28,6 +32,9 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: CosyVoice Studio
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   artifactName: CosyVoice_Studio_0.3.8_Beta_Setup.${ext}
   differentialPackage: false
 electronDownload:

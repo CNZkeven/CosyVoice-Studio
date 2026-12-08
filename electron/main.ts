@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -184,6 +184,22 @@ ipcMain.handle('win:maximize', () => (win?.isMaximized() ? win?.unmaximize() : w
 ipcMain.handle('win:close', () => win?.close());
 ipcMain.handle('server:url', () => serverUrlNow());
 
+// Native file picker for env/model archives. Electron 32+ dropped File.path,
+// so a renderer <input type=file> would hand us a bare File object; the setup
+// page asks main for a real path instead.
+ipcMain.handle('backend:pickArchive', async (_e, title: unknown) => {
+  const dialogTitle = typeof title === 'string' && title.trim() ? title : '选择安装包';
+  const filters = [
+    { name: '安装包 (7z / zip)', extensions: ['7z', 'zip'] },
+    { name: '所有文件', extensions: ['*'] },
+  ];
+  const res = win
+    ? await dialog.showOpenDialog(win, { title: dialogTitle, properties: ['openFile'], filters })
+    : await dialog.showOpenDialog({ title: dialogTitle, properties: ['openFile'], filters });
+  if (res.canceled || !res.filePaths[0]) return { picked: false };
+  return { picked: true, path: res.filePaths[0] };
+});
+
 // ---- synthesized audio cache ----
 // IndexedDB is not guaranteed to work on the packaged `file://` origin, so
 // every history clip is also mirrored to disk. The renderer reads memory first,
@@ -239,6 +255,56 @@ ipcMain.handle('media:clearAudio', () => {
   } catch {
     return { ok: false };
   }
+});
+
+// Batch export: ask for one folder, then write every clip into it. Doing this
+// through <a download> would pop a Save-As dialog per file under Electron.
+function safeExportName(name: unknown): string | null {
+  if (typeof name !== 'string') return null;
+  const base = name.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!base) return null;
+  return /\.wav$/i.test(base) ? base : `${base}.wav`;
+}
+
+ipcMain.handle('media:exportBatch', async (_e, items: unknown) => {
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) return { ok: 0, failed: 0, canceled: true };
+
+  const dialogTitle = '选择导出目录';
+  const picked = win
+    ? await dialog.showOpenDialog(win, { title: dialogTitle, properties: ['openDirectory', 'createDirectory'] })
+    : await dialog.showOpenDialog({ title: dialogTitle, properties: ['openDirectory', 'createDirectory'] });
+  if (picked.canceled || !picked.filePaths[0]) return { ok: 0, failed: list.length, canceled: true };
+
+  const dir = picked.filePaths[0];
+  const used = new Set<string>();
+  let ok = 0;
+  let failed = 0;
+
+  for (const raw of list as Array<{ name?: unknown; data?: unknown }>) {
+    const name = safeExportName(raw?.name);
+    const data = raw?.data;
+    if (!name || !(data instanceof Uint8Array) || data.byteLength === 0) {
+      failed += 1;
+      continue;
+    }
+    let final = name;
+    let n = 2;
+    while (used.has(final.toLowerCase())) {
+      final = name.replace(/\.wav$/i, '') + `_${n}.wav`;
+      n += 1;
+    }
+    try {
+      fs.writeFileSync(path.join(dir, final), Buffer.from(data));
+      used.add(final.toLowerCase());
+      ok += 1;
+    } catch (e) {
+      console.error('[main] exportBatch write failed', final, e);
+      failed += 1;
+    }
+  }
+  if (ok > 0) void shell.openPath(dir);
+  return { ok, failed, canceled: false, dir };
 });
 
 // One-time GPU inference env installation: extract .7z/.zip into

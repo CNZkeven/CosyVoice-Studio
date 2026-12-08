@@ -57,6 +57,12 @@ export interface WindowStudio {
     readAudio(id: string): Promise<Uint8Array | null>;
     deleteAudio(id: string): Promise<{ ok: boolean }>;
     clearAudio(): Promise<{ ok: boolean }>;
+    exportBatch(items: { name: string; data: Uint8Array }[]): Promise<{
+      ok: number;
+      failed: number;
+      canceled: boolean;
+      dir?: string;
+    }>;
   };
 }
 

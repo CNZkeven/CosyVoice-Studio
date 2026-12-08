@@ -156,6 +156,10 @@ const drawer = await evaluate(`(() => ({
 }))()`);
 const shotDrawer = await shot('03-history-drawer.png');
 
+// close the drawer again so later shots show the page itself
+await evaluate(`(() => { document.querySelector('.cs-drawer [aria-label="关闭"]')?.click(); return true; })()`, true);
+await sleep(400);
+
 // search filter
 await evaluate(`(() => {
   const input = document.querySelector('.hist-search input');
@@ -170,6 +174,65 @@ const filtered = await evaluate(`(() => ({
   texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
 }))()`);
 
+// ---- voice / range selects ----
+const filterUi = await evaluate(`(() => {
+  const sels = [...document.querySelectorAll('.hist-select select')];
+  return {
+    count: sels.length,
+    current: sels.map((s) => s.options[s.selectedIndex]?.textContent || ''),
+    voiceOptions: [...(sels[0]?.options || [])].map((o) => o.textContent),
+  };
+})()`);
+
+const setSelect = (idx, value) => evaluate(`(() => {
+  const sel = document.querySelectorAll('.hist-select select')[${idx}];
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+  setter.call(sel, ${JSON.stringify(value)});
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  return sel.value;
+})()`, true);
+
+// clear search first so the voice filter is tested on its own
+await evaluate(`(() => {
+  const input = document.querySelector('.hist-search input');
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(input, '');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+})()`, true);
+await sleep(300);
+
+await setSelect(0, 'ci');
+await sleep(400);
+const byVoice = await evaluate(`(() => ({
+  rows: document.querySelectorAll('.hist-row').length,
+  texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
+  subFilter: document.querySelector('.hist-sub-filter')?.textContent || '',
+}))()`);
+
+await setSelect(0, 'all');
+await setSelect(1, 'today');
+await sleep(400);
+const byRange = await evaluate(`(() => ({
+  rows: document.querySelectorAll('.hist-row').length,
+  texts: [...document.querySelectorAll('.hist-text')].map((e) => e.textContent),
+}))()`);
+const shotFilters = await shot('05-history-filters.png');
+
+// ---- batch export (h_ui1 has audio, and after "today" it is the only row) ----
+const exportLabel = await evaluate(`(() => document.querySelector('.hist-export')?.textContent || '')()`);
+await evaluate(`(() => { document.querySelector('.hist-export').click(); return true; })()`, true);
+await sleep(1800);
+const exportResult = await evaluate(`(() => ({
+  note: document.querySelector('.hist-note')?.textContent || '',
+  label: document.querySelector('.hist-export')?.textContent || '',
+}))()`);
+const shotExport = await shot('06-history-export.png');
+
+// reset filters so later steps see every row
+await setSelect(1, 'all');
+await sleep(300);
+
 // dark theme
 await evaluate(`(() => { localStorage.setItem('cosy-studio-theme', 'dark'); return true; })()`);
 await send('Page.reload');
@@ -182,6 +245,6 @@ await evaluate(`(() => {
 await sleep(700);
 const shotDark = await shot('04-history-dark.png');
 
-const report = { navInfo, beforePlay, playing, afterPlay, drawer, filtered, shots: [shotList, shotPlay, shotDrawer, shotDark], seed };
+const report = { navInfo, beforePlay, playing, afterPlay, drawer, filtered, filterUi, byVoice, byRange, exportLabel, exportResult, shots: [shotList, shotPlay, shotDrawer, shotFilters, shotExport, shotDark], seed };
 console.log(JSON.stringify(report, null, 2));
 ws.close();

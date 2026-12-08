@@ -35,5 +35,12 @@ contextBridge.exposeInMainWorld('studio', {
     deleteAudio: (id: string) =>
       ipcRenderer.invoke('media:deleteAudio', id) as Promise<{ ok: boolean }>,
     clearAudio: () => ipcRenderer.invoke('media:clearAudio') as Promise<{ ok: boolean }>,
+    exportBatch: (items: { name: string; data: Uint8Array }[]) =>
+      ipcRenderer.invoke('media:exportBatch', items) as Promise<{
+        ok: number;
+        failed: number;
+        canceled: boolean;
+        dir?: string;
+      }>,
   },
 });

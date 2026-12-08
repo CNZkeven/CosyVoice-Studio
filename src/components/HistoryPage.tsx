@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Play, Pause, Download, Trash2, Repeat, History, X } from 'lucide-react';
+import { Search, Play, Pause, Download, Trash2, Repeat, History, X, FolderDown } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { fmtDur, ago, clock, dayBucket, type DayBucket } from '../historyFormat';
@@ -7,23 +7,62 @@ import type { HistoryItem } from '../types';
 
 const GROUP_ORDER: DayBucket[] = ['今天', '昨天', '更早'];
 
+type RangeKey = 'all' | 'today' | '7d' | '30d';
+const RANGE_LABEL: Record<RangeKey, string> = {
+  all: '全部时间',
+  today: '今天',
+  '7d': '近 7 天',
+  '30d': '近 30 天',
+};
+
+function rangeStart(key: RangeKey): number {
+  if (key === 'all') return 0;
+  if (key === 'today') {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  return Date.now() - (key === '7d' ? 7 : 30) * 86_400_000;
+}
+
 export function HistoryPage() {
   const {
     history, removeHistory, clearHistory, setView, voices, selectVoice, setText,
     histId, histPlaying, histProgress, histElapsed, histDuration, histError,
-    toggleHistoryPlay, stopHistory, downloadHistory,
+    toggleHistoryPlay, stopHistory, downloadHistory, exportHistory,
   } = useStudio();
   const [q, setQ] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [voiceFilter, setVoiceFilter] = useState('all');
+  const [range, setRange] = useState<RangeKey>('all');
+  const [exporting, setExporting] = useState(false);
+  const [note, setNote] = useState('');
+
+  // Voices that actually appear in the history, most used first.
+  const voiceOptions = useMemo(() => {
+    const map = new Map<string, { name: string; count: number }>();
+    history.forEach((h) => {
+      const cur = map.get(h.voiceId) || { name: h.voiceName, count: 0 };
+      cur.count += 1;
+      map.set(h.voiceId, cur);
+    });
+    return [...map.entries()].sort((a, b) => b[1].count - a[1].count);
+  }, [history]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return history;
-    return history.filter((h) =>
-      h.text.toLowerCase().includes(needle) ||
-      h.voiceName.toLowerCase().includes(needle) ||
-      h.chips.join(' ').toLowerCase().includes(needle));
-  }, [history, q]);
+    const since = rangeStart(range);
+    return history.filter((h) => {
+      if (since && h.createdAt < since) return false;
+      if (voiceFilter !== 'all' && h.voiceId !== voiceFilter) return false;
+      if (!needle) return true;
+      return (
+        h.text.toLowerCase().includes(needle) ||
+        h.voiceName.toLowerCase().includes(needle) ||
+        h.chips.join(' ').toLowerCase().includes(needle)
+      );
+    });
+  }, [history, q, voiceFilter, range]);
 
   const groups = useMemo(() => {
     const map = new Map<DayBucket, HistoryItem[]>();
@@ -51,6 +90,7 @@ export function HistoryPage() {
           <h1 className="cs-h1" style={{ marginBottom: 6 }}>合成历史</h1>
           <p className="hist-sub">
             共 {history.length} 条 · 累计 {fmtDur(totalSec)} · 音频保存在本机，可随时重播或导出
+            {filtered.length !== history.length && <> · <b className="hist-sub-filter">当前筛选 {filtered.length} 条</b></>}
           </p>
         </div>
         <div className="hist-head-actions">
@@ -59,11 +99,46 @@ export function HistoryPage() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索文本 / 音色 / 指令" />
             {q && <button className="cs-iconbtn" aria-label="清除搜索" onClick={() => setQ('')}><X size={13} /></button>}
           </div>
+
+          <label className="hist-select">
+            <select value={voiceFilter} onChange={(e) => setVoiceFilter(e.target.value)} aria-label="按音色筛选">
+              <option value="all">全部音色（{history.length}）</option>
+              {voiceOptions.map(([id, v]) => (
+                <option key={id} value={id}>{v.name}（{v.count}）</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="hist-select">
+            <select value={range} onChange={(e) => setRange(e.target.value as RangeKey)} aria-label="按时间筛选">
+              {(Object.keys(RANGE_LABEL) as RangeKey[]).map((k) => (
+                <option key={k} value={k}>{RANGE_LABEL[k]}</option>
+              ))}
+            </select>
+          </label>
+
+          {history.length > 0 && (
+            <button className="cs-ghost hist-export" disabled={exporting || filtered.length === 0}
+              onClick={async () => {
+                setExporting(true);
+                setNote('');
+                const r = await exportHistory(filtered.map((h) => h.id));
+                setExporting(false);
+                if (r.canceled) { setNote('已取消导出'); return; }
+                setNote(r.failed
+                  ? `已导出 ${r.ok} 条，${r.failed} 条音频缺失`
+                  : `已导出 ${r.ok} 条 WAV`);
+              }}>
+              <FolderDown size={14} />
+              {exporting ? '导出中…' : `导出 ${filtered.length} 条`}
+            </button>
+          )}
+
           {history.length > 0 && (
             confirmClear ? (
               <div className="hist-confirm">
                 <span>清空全部 {history.length} 条？</span>
-                <button className="hist-confirm-yes" onClick={() => { clearHistory(); setConfirmClear(false); }}>清空</button>
+                <button className="hist-confirm-yes" onClick={() => { clearHistory(); setConfirmClear(false); setNote(''); }}>清空</button>
                 <button className="hist-confirm-no" onClick={() => setConfirmClear(false)}>取消</button>
               </div>
             ) : (
@@ -72,6 +147,8 @@ export function HistoryPage() {
           )}
         </div>
       </div>
+
+      {note && <div className="hist-note">{note}</div>}
 
       {histError && <div className="cs-hist-err">{histError}</div>}
 
@@ -85,7 +162,13 @@ export function HistoryPage() {
       )}
 
       {history.length > 0 && filtered.length === 0 && (
-        <div className="empty-tip">没有匹配「{q}」的记录</div>
+        <div className="empty-tip">
+          {q ? `没有匹配「${q}」的记录` : '当前筛选条件下没有记录'}
+          {(q || voiceFilter !== 'all' || range !== 'all') && (
+            <button className="cs-ghost" style={{ marginLeft: 12, padding: '4px 10px', fontSize: 12 }}
+              onClick={() => { setQ(''); setVoiceFilter('all'); setRange('all'); }}>重置筛选</button>
+          )}
+        </div>
       )}
 
       {groups.map((g) => (

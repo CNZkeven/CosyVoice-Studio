@@ -24,3 +24,4 @@ Thumbs.db
 .smoke-profile/
 ui-shots/
 smoke-report.json
+build/_preview_*.png

@@ -105,6 +105,7 @@ interface StudioState {
   toggleHistoryPlay(id: string): Promise<void>;
   stopHistory(): void;
   downloadHistory(id: string): Promise<void>;
+  exportHistory(ids: string[]): Promise<{ ok: number; failed: number; canceled: boolean }>;
 
   setView(v: View): void;
   setServiceConfig(patch: Parameters<typeof api.postService>[0]): Promise<void>;
@@ -273,6 +274,45 @@ export const useStudio = create<StudioState>((set, get) => ({
     const blob = await loadHistoryBlob(id);
     if (!blob) { set({ histError: '音频文件已丢失（可能已被清理）' }); return; }
     triggerDownload(blob, `cosyvoice_${h?.voiceId || 'voice'}_${id.replace(/^h_/, '')}.wav`);
+  },
+  exportHistory: async (ids) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const nameOf = (id: string) => {
+      const h = get().history.find((x) => x.id === id);
+      const d = new Date(h?.createdAt || Date.now());
+      const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+      return `cosyvoice_${h?.voiceId || 'voice'}_${stamp}.wav`;
+    };
+
+    const items: { name: string; data: Uint8Array<ArrayBuffer> }[] = [];
+    let missing = 0;
+    for (const id of ids) {
+      const blob = await loadHistoryBlob(id);
+      if (!blob) { missing += 1; continue; }
+      items.push({ name: nameOf(id), data: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    if (items.length === 0) return { ok: 0, failed: missing, canceled: false };
+
+    // Electron: one folder picker + one write pass. A plain <a download> per
+    // clip would show a Save-As dialog for every single file.
+    const bridge = typeof window !== 'undefined' ? window.studio?.media?.exportBatch : undefined;
+    if (bridge) {
+      try {
+        const r = await bridge(items);
+        return { ok: r.ok, failed: r.failed + missing, canceled: !!r.canceled };
+      } catch {
+        /* fall through to the browser path */
+      }
+    }
+
+    let ok = 0;
+    let failed = missing;
+    for (const it of items) {
+      triggerDownload(new Blob([it.data], { type: 'audio/wav' }), it.name);
+      ok += 1;
+      await new Promise((r) => setTimeout(r, 420));
+    }
+    return { ok, failed, canceled: false };
   },
 
   setView: (view) => set({ view }),
