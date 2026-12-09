@@ -734,25 +734,14 @@
 
 /* ======================= stream page ======================= */
 .st-wrap { min-width: 0; max-width: 1240px; margin: 0 auto; }
-.st-head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .st-page-sub { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); margin: 8px 0 24px; max-width: 760px; }
-.st-reorder-ctl {
-  display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; border-radius: var(--shape-full);
-  font-size: 14px; line-height: 20px; font-weight: 600; color: var(--md-on-surface-variant);
-  background: var(--md-surface-container); white-space: nowrap;
-}
 .st-master {
-  position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 16px;
   background: var(--md-surface-container-lowest); border: 1px solid var(--md-outline-variant);
   border-radius: var(--shape-xl); padding: 18px 24px; margin-bottom: 20px;
 }
-.st-master::before {
-  content: ''; position: absolute; left: -40px; right: -40px; top: -20px; height: 22px;
-  background: var(--md-surface); pointer-events: none; z-index: -1;
-}
 .st-master.running { border-color: color-mix(in srgb, var(--md-primary) 45%, transparent); }
-.st-master.stopped { opacity: 0.72; }
+.st-master.stopped { background: var(--md-surface-container-low); }
 .st-master-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .st-master-dot.ok { background: var(--md-success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-success) 20%, transparent); }
 .st-master-dot.off { background: var(--md-error); box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-error) 20%, transparent); }
@@ -768,9 +757,6 @@
   border-radius: var(--shape-lg); padding: 20px;
   transition: box-shadow var(--dur-short) var(--ease-standard);
 }
-.st-sec.reorderable { cursor: grab; border-style: dashed; }
-.st-sec.reorderable .st-sec-head { cursor: grab; }
-.st-sec.dropping, .st-sec.drop-before { outline: 2px dashed var(--md-primary); outline-offset: 3px; }
 .st-sec-head {
   display: flex; align-items: center; gap: 10px; min-height: 32px;
   font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0.15px; cursor: pointer; user-select: none;

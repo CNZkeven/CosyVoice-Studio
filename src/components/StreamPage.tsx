@@ -16,28 +16,8 @@ const GEN_DEFAULTS = {
 type SecId = 'api' | 'auth' | 'service' | 'params' | 'examples' | 'testrun' | 'metrics' | 'log';
 
 const ALL_IDS: SecId[] = ['testrun', 'params', 'api', 'auth', 'service', 'examples', 'metrics', 'log'];
-const LAYOUT_KEY = 'cosy-stream-layout-v3';
 const MIN_COL_W = 460;   // px, below this reduce column count
 const MAX_COLS = 3;
-
-function loadOrder(): SecId[] {
-  let saved: SecId[] = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '[]');
-    if (Array.isArray(raw)) saved = raw.filter((x): x is SecId => typeof x === 'string' && ALL_IDS.includes(x as SecId));
-  } catch { /* default */ }
-  // self-heal: dedupe + append anything missing (also migrates the v2 key, whose
-  // default order put the API endpoints first and the actual synthesis last)
-  const seen = new Set<SecId>();
-  const out: SecId[] = [];
-  for (const id of saved) {
-    if (!seen.has(id)) { seen.add(id); out.push(id); }
-  }
-  for (const id of ALL_IDS) {
-    if (!seen.has(id)) { seen.add(id); out.push(id); }
-  }
-  return out;
-}
 
 function distribute(order: SecId[], colCount: number): SecId[][] {
   const cols: SecId[][] = Array.from({ length: colCount }, () => []);
@@ -71,7 +51,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function StSec({ id, icon: Icon, title, note, extra, open, onToggle, draggable, dragProps, children }: {
+function StSec({ id, icon: Icon, title, note, extra, open, onToggle, children }: {
   id: string;
   icon: typeof Globe;
   title: string;
@@ -79,17 +59,10 @@ function StSec({ id, icon: Icon, title, note, extra, open, onToggle, draggable, 
   extra?: React.ReactNode;
   open: boolean;
   onToggle(): void;
-  draggable: boolean;
-  dragProps: React.HTMLAttributes<HTMLElement>;
   children: React.ReactNode;
 }) {
   return (
-    <section
-      id={`st-sec-${id}`}
-      className={`st-sec ${open ? '' : 'collapsed'} ${draggable ? 'reorderable' : ''}`}
-      draggable={draggable}
-      {...(draggable ? dragProps : {})}
-    >
+    <section id={`st-sec-${id}`} className={`st-sec ${open ? '' : 'collapsed'}`}>
       <div className="st-sec-head" role="button" aria-expanded={open} onClick={() => onToggle()}>
         <Icon size={20} /><span>{title}</span>
         {note && <em className="st-sec-em">{note}</em>}
@@ -127,12 +100,8 @@ export function StreamPage() {
   const [editPort, setEditPort] = useState<string>('');
   const [copied, setCopied] = useState<string>('');
 
-  const [reorderMode, setReorderMode] = useState(false);
-  const [order, setOrder] = useState<SecId[]>(loadOrder);
-  const [, setDroppingId] = useState<SecId | null>(null);
   const [colCount, setColCount] = useState(2);
   const flowRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ idx: number; id: SecId } | null>(null);
 
   // adaptive column count: each column stays within ~400-700px
   useEffect(() => {
@@ -157,34 +126,6 @@ export function StreamPage() {
   const effectivePort = cfg?.port ?? 51701;
   const configuredPort = cfg?.configured_port ?? effectivePort;
   const portDirty = editPort !== '' && Number(editPort) !== configuredPort;
-
-  const persistOrder = (next: SecId[]) => {
-    setOrder(next);
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
-  };
-
-  // from/to are insertion indices in the flat pre-move array
-  const moveTo = (from: number, to: number) => {
-    const next = [...order];
-    const [id] = next.splice(from, 1);
-    next.splice(from < to ? to - 1 : to, 0, id);
-    persistOrder(next);
-  };
-
-  const clearDropHighlights = () => {
-    document.querySelectorAll('#app .st-sec.dropping').forEach((x) => x.classList.remove('dropping'));
-    document.querySelectorAll('#app .st-sec.drop-before').forEach((x) => x.classList.remove('drop-before'));
-  };
-
-  const dropOnCard = (flatIdx: number, e: React.DragEvent) => {
-    e.preventDefault();
-    clearDropHighlights();
-    if (!dragRef.current) return;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const before = e.clientY < rect.top + rect.height / 2;
-    moveTo(dragRef.current.idx, before ? flatIdx : flatIdx + 1);
-    dragRef.current = null;
-  };
 
   const patch = async (p: {
     tts_enabled?: boolean;
@@ -488,7 +429,7 @@ export function StreamPage() {
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>({});
   const toggleSec = (id: string) => setOpenSecs((m) => ({ ...m, [id]: !(m[id] ?? true) }));
 
-  const card = (id: SecId, flatIdx: number) => {
+  const card = (id: SecId) => {
     const meta = bodies[id];
     return (
       <StSec
@@ -500,29 +441,6 @@ export function StreamPage() {
         extra={meta.extra}
         open={openSecs[id] ?? true}
         onToggle={() => toggleSec(id)}
-        draggable={reorderMode}
-        dragProps={{
-          onDragStart: (e) => {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', id);
-            dragRef.current = { idx: flatIdx, id };
-          },
-          onDragOver: (e) => {
-            e.preventDefault();
-            if (!dragRef.current || dragRef.current.id === id) return;
-            const el = e.currentTarget as HTMLElement;
-            if (el.classList.contains('drop-before')) return;
-            clearDropHighlights();
-            el.classList.add('drop-before');
-            setDroppingId(id);
-          },
-          onDrop: (e) => dropOnCard(flatIdx, e),
-          onDragEnd: () => {
-            clearDropHighlights();
-            setDroppingId(null);
-            dragRef.current = null;
-          },
-        }}
       >
         {meta.body}
       </StSec>
@@ -531,13 +449,7 @@ export function StreamPage() {
 
   return (
     <div className="st-wrap">
-      <div className="st-head-row">
-        <h1 className="cs-h1">流式合成服务</h1>
-        <div className="st-reorder-ctl" title="开启后可拖动卡片调整顺序（自动保存）。点击标题可折叠卡片。">
-          <span>整理布局</span>
-          <Switch on={reorderMode} onChange={setReorderMode} label="整理布局" />
-        </div>
-      </div>
+      <h1 className="cs-h1">流式合成服务</h1>
       <p className="st-page-sub">本应用即 TTS 服务端：本机其他应用、局域网设备或公网客户端都可以通过下面的接口调用。先在「本地试跑」里试一句，再把接口交给别的程序。</p>
 
       <div className={`st-master ${serviceEnabled ? 'running' : 'stopped'}`}>
@@ -554,10 +466,7 @@ export function StreamPage() {
       <div className="st-flow" ref={flowRef} style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}>
         {Array.from({ length: colCount }, (_, ci) => (
           <div className="st-flow-col" key={ci}>
-            {distribute(order, colCount)[ci].map((id) => {
-              const flatIdx = order.indexOf(id);
-              return card(id, flatIdx);
-            })}
+            {distribute(ALL_IDS, colCount)[ci].map((id) => card(id))}
           </div>
         ))}
       </div>
