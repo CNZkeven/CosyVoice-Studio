@@ -347,7 +347,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   currentVoiceId: '',
   search: '',
 
-  text: '收到好友从远方寄来的生日礼物，那份意外的惊喜与深深的祝福，让我心中充满了甜蜜的快乐。',
+  text: '',
   chips: [],
   status: 'idle',
   genProgress: 0,

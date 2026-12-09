@@ -5,6 +5,7 @@ import {
 import { useStudio } from '../store';
 import * as api from '../api';
 import type { ServiceConfig } from '../api';
+import { HelpTip } from './HelpTip';
 
 const SAMPLE_RATE = 24000;
 
@@ -65,7 +66,7 @@ function StSec({ id, icon: Icon, title, note, extra, open, onToggle, children }:
     <section id={`st-sec-${id}`} className={`st-sec ${open ? '' : 'collapsed'}`}>
       <div className="st-sec-head" role="button" aria-expanded={open} onClick={() => onToggle()}>
         <Icon size={20} /><span>{title}</span>
-        {note && <em className="st-sec-em">{note}</em>}
+        {note && <HelpTip text={note} label={`${title}：查看说明`} />}
         {extra}
         <ChevronDown size={20} className="st-sec-chevron" />
       </div>
@@ -449,8 +450,13 @@ export function StreamPage() {
 
   return (
     <div className="st-wrap">
-      <h1 className="cs-h1">语音合成服务</h1>
-      <p className="st-page-sub">本应用就是一个 TTS 服务端。合成采用「流式输出」：文字一进来就开始出声，不必等整段生成完，所以第一句很快就听得到。本机其他程序、局域网设备或公网客户端都能调用下面的接口——先在「本地试跑」里试一句，再把接口交给别的程序。</p>
+      <h1 className="cs-h1">
+        语音合成服务
+        <HelpTip
+          label="语音合成服务：查看说明"
+          text="本应用就是一个 TTS 服务端。合成采用「流式输出」：文字一进来就开始出声，不必等整段生成完，所以第一句很快就听得到。本机其他程序、局域网设备或公网客户端都能调用下面的接口——先在「本地试跑」里试一句，再把接口交给别的程序。"
+        />
+      </h1>
 
       <div className={`st-master ${serviceEnabled ? 'running' : 'stopped'}`}>
         <span className={`st-master-dot ${serviceEnabled ? 'ok' : 'off'}`} />

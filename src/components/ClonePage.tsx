@@ -3,6 +3,7 @@ import { Upload, Mic, Square, Check, CircleCheck, TriangleAlert } from 'lucide-r
 import { useStudio } from '../store';
 import * as api from '../api';
 import { toWavFile } from '../wav';
+import { HelpTip } from './HelpTip';
 
 const STEPS = ['提供声音样本', '核对样本文本', '命名并入库'];
 
@@ -90,8 +91,13 @@ export function ClonePage() {
   return (
     <div className="clone-wrap">
       <div className="cs-page-head">
-        <h1 className="cs-h1">克隆工作台</h1>
-        <p>提供一段 3~30 秒的清晰人声和它的文字稿，就能得到一个可以反复使用的音色。</p>
+        <h1 className="cs-h1">
+          克隆工作台
+          <HelpTip
+            label="克隆工作台：查看说明"
+            text="提供一段 3~30 秒的清晰人声和它的文字稿，就能得到一个可以反复使用的音色。文字稿必须与录音内容完全一致，用于对齐声音特征。"
+          />
+        </h1>
       </div>
 
       <div className="clone-steps" role="list" aria-label="克隆步骤">
@@ -104,8 +110,13 @@ export function ClonePage() {
       </div>
 
       <div className="clone-card">
-        <h3>第一步 · 提供声音样本</h3>
-        <p className="hint">上传 3~30 秒清晰人声，或直接录音。内容尽量自然、无背景噪音。</p>
+        <h3>
+          第一步 · 提供声音样本
+          <HelpTip
+            label="提供声音样本：查看说明"
+            text="上传 3~30 秒清晰人声，或直接录音。内容尽量自然、无背景噪音；超过 30 秒会被截断。"
+          />
+        </h3>
         <div
           className="clone-drop"
           onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('over'); }}
@@ -145,8 +156,13 @@ export function ClonePage() {
 
       <div className="clone-grid">
         <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
-          <h3>第二步 · 核对样本文本</h3>
-          <p className="hint">输入与音频内容完全一致的文字（用于对齐声音特征）。</p>
+          <h3>
+            第二步 · 核对样本文本
+            <HelpTip
+              label="核对样本文本：查看说明"
+              text="输入与音频内容完全一致的文字，用于对齐声音特征。文字与录音不符会明显降低克隆质量。"
+            />
+          </h3>
           <div className="clone-field" style={{ marginBottom: 0 }}>
             <textarea value={promptText} onChange={(e) => setPromptText(e.target.value)}
               placeholder="例如：希望你以后能够做的比我还好呦。" aria-label="样本文本" />

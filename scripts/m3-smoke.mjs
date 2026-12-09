@@ -145,9 +145,10 @@ const editor = await evaluate(`(() => {
   const ed = document.querySelector('.cs-editor');
   if (!ed) return { found: false };
   const r = ed.getBoundingClientRect();
-  return { found: true, radius: getComputedStyle(ed).borderRadius, bottom: Math.round(r.bottom), chips: ed.querySelectorAll('.chip').length, tagBtns: ed.querySelectorAll('.cs-editor-tools button').length };
+  return { found: true, radius: getComputedStyle(ed).borderRadius, bottom: Math.round(r.bottom), chips: ed.querySelectorAll('.chip').length, tagBtns: ed.querySelectorAll('.cs-editor-tools button').length, value: ed.querySelector('textarea')?.value ?? null };
 })()`);
 if (!editor.found) problems.push('composer editor did not open');
+if (editor.value !== '') problems.push('composer still ships prefilled text: ' + JSON.stringify(editor.value));
 else {
   if (editor.radius !== '28px') problems.push('editor is not an M3 sheet: ' + editor.radius);
   if (editor.chips < 9) problems.push('instruct chips missing: ' + editor.chips);
@@ -245,6 +246,49 @@ shots.push(await shot('37-m3-dialog.png'));
 await evaluate(`(() => { window.__cosy.getState().closeDialog(); return true; })()`);
 await sleep(250);
 
+// headings: explanatory copy is opt-in behind a "?" next to each title
+const helpAudit = [];
+for (const view of ['square', 'stream', 'clone', 'history', 'settings']) {
+  await evaluate(`(() => { window.__cosy.getState().setView('${view}'); return true; })()`, true);
+  await sleep(500);
+  helpAudit.push(await evaluate(`(() => ({
+    view: window.__cosy.getState().view,
+    h1: document.querySelector('.cs-h1')?.textContent.trim() || '',
+    h1Help: !!document.querySelector('.cs-h1 .cs-help-btn'),
+    standing: document.querySelectorAll('.cs-page-head > p, .st-page-sub').length,
+  }))()`));
+}
+const missingHelp = helpAudit.filter((h) => !h.h1Help).map((h) => h.view);
+if (missingHelp.length) problems.push('headings without a help affordance: ' + missingHelp.join(', '));
+const standing = helpAudit.filter((h) => h.standing > 0);
+if (standing.length) problems.push('standing explanatory paragraphs are back: ' + JSON.stringify(standing));
+
+await evaluate(`(() => { window.__cosy.getState().setView('settings'); return true; })()`, true);
+await sleep(500);
+await evaluate(`(() => { document.querySelector('.cs-h1 .cs-help-btn').click(); return true; })()`, true);
+await sleep(320);
+const helpTip = await evaluate(`(() => {
+  const p = document.querySelector('.cs-help-pop');
+  if (!p) return { found: false };
+  const r = p.getBoundingClientRect();
+  return {
+    found: true, radius: getComputedStyle(p).borderRadius, chars: p.textContent.trim().length,
+    bg: getComputedStyle(p).backgroundColor,
+    inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+  };
+})()`);
+if (!helpTip.found) problems.push('help tip did not open');
+else {
+  if (helpTip.radius !== '12px') problems.push('help tip is not an M3 panel: ' + helpTip.radius);
+  if (!helpTip.inView) problems.push('help tip rendered outside the viewport');
+  if (helpTip.chars < 10) problems.push('help tip copy is empty');
+  if (!/rgb/.test(helpTip.bg || '')) problems.push('help tip lost its surface: ' + helpTip.bg);
+}
+await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await sleep(250);
+if (!(await evaluate(`!document.querySelector('.cs-help-pop')`))) problems.push('help tip does not close on Escape');
+
 // dark theme sweep
 await evaluate(`(() => { const st = window.__cosy.getState(); if (st.theme !== 'dark') st.toggleTheme(); st.setView('square'); return true; })()`, true);
 await sleep(700);
@@ -271,6 +315,6 @@ const narrow = await evaluate(`(() => ({
 if (narrow.overflow > 2) problems.push('horizontal overflow at 1080px: ' + narrow.overflow);
 shots.push(await shot('40-m3-narrow.png'));
 
-console.log(JSON.stringify({ seed, anatomy, editor, pop, stream, clone, settings, history, dlg, dark, narrow, problems, shots }, null, 2));
+console.log(JSON.stringify({ seed, anatomy, editor, pop, stream, clone, settings, history, helpAudit, helpTip, dlg, dark, narrow, problems, shots }, null, 2));
 ws.close();
 process.exit(problems.length ? 1 : 0);

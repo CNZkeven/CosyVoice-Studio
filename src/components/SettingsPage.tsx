@@ -7,6 +7,7 @@ import { useStudio } from '../store';
 import { Switch } from './StreamPage';
 import type { KeepMode, DevicePref } from '../api';
 import { checkArchiveName, type ArchiveCheck } from '../installGuard';
+import { HelpTip } from './HelpTip';
 
 const MODES: { id: KeepMode; title: string; desc: string; icon: typeof Zap }[] = [
   { id: 'always', title: '常驻显存', desc: '模型始终加载在显存中，响应最快（约 9 GB 显存）', icon: Zap },
@@ -220,8 +221,13 @@ export function SettingsPage() {
   return (
     <div className="settings-wrap">
       <div className="cs-page-head">
-        <h1 className="cs-h1">设置</h1>
-        <p>后端状态、推理性能与环境安装都在这里。绝大多数选项保持默认即可。</p>
+        <h1 className="cs-h1">
+          设置
+          <HelpTip
+            label="设置：查看说明"
+            text="后端状态、推理性能与环境安装都在这里。绝大多数选项保持默认即可；后端连不上时看第一组「推理服务」。"
+          />
+        </h1>
       </div>
 
       {/* ---------- 1. 服务状态 ---------- */}
@@ -327,7 +333,15 @@ export function SettingsPage() {
           {(deviceSaving || keepSaving) && <Loader2 size={18} className="spin" style={{ marginLeft: 'auto' }} />}
         </div>
         <div className="set-card">
-          <div className="set-sub">推理设备 · 有独立显卡时选 GPU，速度快得多</div>
+          <div className="set-sub">
+            推理设备 · 有独立显卡时选 GPU，速度快得多
+            <HelpTip
+              label="推理设备：查看说明"
+              text={sysInfo?.rocm
+                ? '当前为 ROCm 版 PyTorch，GPU 选项运行在 AMD 显卡上。'
+                : 'AMD 显卡：Linux + ROCm 版 PyTorch 环境下，GPU 选项即走 ROCm；Windows 环境暂无官方 ROCm 轮子，AMD 显卡将以 CPU 模式运行。'}
+            />
+          </div>
           <div className="set-modes" role="radiogroup" aria-label="推理设备">
             {devices.map((d) => {
               const isCuda = d.id.startsWith('cuda');
@@ -376,11 +390,6 @@ export function SettingsPage() {
             ))}
           </div>
         </div>
-        <p className="set-note">
-          {sysInfo?.rocm
-            ? '当前为 ROCm 版 PyTorch，GPU 选项运行在 AMD 显卡上。'
-            : 'AMD 显卡：Linux + ROCm 版 PyTorch 环境下，GPU 选项即走 ROCm；Windows 环境暂无官方 ROCm 轮子，AMD 显卡将以 CPU 模式运行。'}
-        </p>
       </div>
 
       {/* ---------- 3. 环境与模型 ---------- */}
@@ -455,8 +464,13 @@ export function SettingsPage() {
         <div className="set-block-head">
           <span className="set-block-icon"><MonitorCog size={20} /></span>
           <div>
-            <b>本机环境</b>
-            <span>自动嗅探硬件与运行时信息，排查问题时可以对照</span>
+            <div className="set-block-title">
+              <b>本机环境</b>
+              <HelpTip
+                label="本机环境：查看说明"
+                text="自动嗅探硬件与运行时信息。排查问题、向别人描述故障时，可以对照这里的版本号。"
+              />
+            </div>
           </div>
         </div>
         <div className="set-card">

@@ -2,6 +2,7 @@ import { AudioLines, Mic, Search, X, Sparkles } from 'lucide-react';
 import { useStudio } from '../store';
 import { CAT_LABELS } from '../types';
 import { VoiceCard } from './VoiceCard';
+import { HelpTip } from './HelpTip';
 
 /**
  * 声音广场 — the browse surface.
@@ -25,8 +26,13 @@ export function VoiceSquare() {
   return (
     <div className="cs-page">
       <div className="cs-page-head">
-        <h1 className="cs-h1">让文字栩栩如「声」</h1>
-        <p>挑一个音色，在下方输入一句话就能合成。克隆自己的声音只要 3 秒样本。</p>
+        <h1 className="cs-h1">
+          让文字栩栩如「声」
+          <HelpTip
+            label="声音广场：查看说明"
+            text="挑一个音色，在下方输入一句话就能合成。标有「我的音色」的是你收藏或自己克隆的。克隆新音色只要一段 3 秒以上的样本。"
+          />
+        </h1>
       </div>
 
       <div className="cs-banners">

@@ -4,6 +4,7 @@ import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { fmtDur, ago, clock, dayBucket, type DayBucket } from '../historyFormat';
 import type { HistoryItem } from '../types';
+import { HelpTip } from './HelpTip';
 
 const GROUP_ORDER: DayBucket[] = ['今天', '昨天', '更早'];
 
@@ -188,9 +189,15 @@ export function HistoryPage() {
     <div className="hist-wrap">
       <div className="hist-head">
         <div>
-          <h1 className="cs-h1">合成历史</h1>
+          <h1 className="cs-h1">
+            合成历史
+            <HelpTip
+              label="合成历史：查看说明"
+              text="音频保存在本机用户目录，可随时重播或导出（TXT / JSON / CSV）。上方筛选可按音色、指令、时间和导出状态（用来找出还没备份的记录）组合使用。"
+            />
+          </h1>
           <p className="hist-sub">
-            共 {history.length} 条 · 累计 {fmtDur(totalSec)} · 音频保存在本机，可随时重播或导出
+            共 {history.length} 条 · 累计 {fmtDur(totalSec)}
             {history.length > exportedCount && <> · <b className="hist-sub-filter">未导出 {history.length - exportedCount} 条</b></>}
             {filtered.length !== history.length && <> · <b className="hist-sub-filter">当前筛选 {filtered.length} 条</b></>}
           </p>
