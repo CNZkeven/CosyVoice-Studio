@@ -1,63 +1,79 @@
 /* =====================================================================
    CosyVoice Studio — Material Design 3 (M3 Expressive) theme
    ---------------------------------------------------------------------
-   Colour roles are NOT hand-picked: they are generated from the brand seed
-   #FF7A1F with Google's own HCT solver (@material/material-color-utilities,
-   SchemeContent) and pasted in as hex. Regenerate with
-   scripts/gen-m3-tokens.mjs.
-   The seed is rebuilt at chroma 48 instead of the brand orange's native ~80:
-   at full saturation every container colour was far too loud across the UI.
+   Colour follows the Chrome marketing pages rather than a tinted M3 scheme:
+   a pure white page, a neutral grey ramp for chrome and containers, near
+   black text, and ONE saturated accent (the brand orange) reserved for
+   actions, selection and live audio. Everything else that carries colour is
+   a cover, a status dot or a soft container tint - colour is an event, not a
+   background.
+
+   Concretely: the neutral roles are HCT chroma 0 (genuinely grey - an orange
+   seed would tint every grey peach), the brand roles sit on the seed's hue
+   at tone 40 / 92, and the grey steps are Google's own (#FFFFFF / #F8F9FA /
+   #F1F3F4 / #E8EAED / #DEE1E5). Regenerate the brand roles with
+   scripts/gen-m3-tokens.mjs; the neutrals are deliberately hand-set.
+
+   Contrast: primary on white 5.2:1, on-surface 16:1, on-surface-variant
+   6.4:1, on-primary-container on its container 10:1, secondary container
+   text 6.4:1.
+
    Typography / shape / elevation / motion follow the M3 token scales.
    ===================================================================== */
 
 #app {
   /* ---------- M3 colour roles · light ---------- */
-  --md-primary: #99461F;
+  --md-primary: #C2410C;
   --md-on-primary: #FFFFFF;
-  --md-primary-container: #E27E52;
-  --md-on-primary-container: #5A1D00;
-  --md-secondary: #815340;
+  --md-primary-container: #FFE2D5;
+  --md-on-primary-container: #5A2400;
+  --md-secondary: #6F625A;
   --md-on-secondary: #FFFFFF;
-  --md-secondary-container: #FDC1A9;
-  --md-on-secondary-container: #794D3A;
-  --md-tertiary: #636100;
+  --md-secondary-container: #FFE7DA;
+  --md-on-secondary-container: #8A3D0E;
+  --md-tertiary: #1967D2;
   --md-on-tertiary: #FFFFFF;
-  --md-tertiary-container: #B2B03E;
-  --md-on-tertiary-container: #434200;
-  --md-error: #BA1A1A;
+  --md-tertiary-container: #E8F0FE;
+  --md-on-tertiary-container: #0B3D91;
+  --md-error: #C5221F;
   --md-on-error: #FFFFFF;
-  --md-error-container: #FFDAD6;
-  --md-on-error-container: #93000A;
+  --md-error-container: #FCE8E6;
+  --md-on-error-container: #8C1D18;
 
-  --md-surface: #FFF8F6;
-  --md-on-surface: #221A16;
-  --md-on-surface-variant: #55433B;
+  --md-surface: #FFFFFF;
+  --md-on-surface: #1F2124;
+  --md-on-surface-variant: #5C6066;
   --md-surface-container-lowest: #FFFFFF;
-  --md-surface-container-low: #FFF1EC;
-  --md-surface-container: #FCEAE4;
-  --md-surface-container-high: #F6E4DE;
-  --md-surface-container-highest: #F1DFD9;
-  --md-surface-dim: #E8D6D0;
-  --md-surface-bright: #FFF8F6;
-  --md-surface-variant: #F8DDD3;
+  --md-surface-container-low: #F8F9FA;
+  --md-surface-container: #F1F3F4;
+  --md-surface-container-high: #E8EAED;
+  --md-surface-container-highest: #DEE1E5;
+  --md-surface-dim: #DADCE0;
+  --md-surface-bright: #FFFFFF;
+  --md-surface-variant: #E8EAED;
 
-  --md-outline: #88726A;
-  --md-outline-variant: #DBC1B7;
-  --md-inverse-surface: #382E2A;
-  --md-inverse-on-surface: #FFEDE7;
-  --md-inverse-primary: #FFB597;
+  --md-outline: #8A9099;
+  --md-outline-variant: #DCDFE3;
+  /* List-row selection is neutral, the way Chrome marks the current row; the
+     brand orange is spent on the check/dot inside it instead of on a wide
+     tinted band. Nav pills and chips keep the soft brand container because
+     they are small blocks, not rows. */
+  --md-sel-row: var(--md-surface-container-high);
+  --md-inverse-surface: #2E3236;
+  --md-inverse-on-surface: #F1F3F5;
+  --md-inverse-primary: #FFB68F;
   --md-scrim: #000000;
 
   /* semantic accents (HCT-derived, outside the core role set) */
-  --md-success: #41673D;
-  --md-success-container: #C2EEB9;
-  --md-on-success-container: #002203;
-  --md-warning: #7F5610;
-  --md-warning-container: #FFDDB2;
-  --md-on-warning-container: #291800;
-  --md-info: #3E6183;
-  --md-info-container: #CFE5FF;
-  --md-on-info-container: #001D34;
+  --md-success: #14712F;
+  --md-success-container: #D7F0DE;
+  --md-on-success-container: #0B2E16;
+  --md-warning: #8A5300;
+  --md-warning-container: #FFEBC7;
+  --md-on-warning-container: #2C1A00;
+  --md-info: #1967D2;
+  --md-info-container: #E8F0FE;
+  --md-on-info-container: #0B3D91;
 
   /* ---------- shape ----------
      One radius, everywhere: 28px - the corner the delete dialog wears. Text
@@ -83,11 +99,12 @@
 
   /* ---------- elevation ---------- */
   --elev-0: none;
-  --elev-1: 0 1px 2px rgba(34, 26, 22, 0.16), 0 1px 3px 1px rgba(34, 26, 22, 0.08);
-  --elev-2: 0 1px 2px rgba(34, 26, 22, 0.18), 0 2px 6px 2px rgba(34, 26, 22, 0.09);
-  --elev-3: 0 1px 3px rgba(34, 26, 22, 0.2), 0 4px 8px 3px rgba(34, 26, 22, 0.1);
-  --elev-4: 0 2px 3px rgba(34, 26, 22, 0.2), 0 6px 10px 4px rgba(34, 26, 22, 0.11);
-  --elev-5: 0 4px 4px rgba(34, 26, 22, 0.2), 0 8px 12px 6px rgba(34, 26, 22, 0.12);
+  /* neutral, light shadows: on a white page a brown-grey shadow reads as dirt */
+  --elev-1: 0 1px 2px rgba(32, 33, 36, 0.10), 0 1px 3px 1px rgba(32, 33, 36, 0.06);
+  --elev-2: 0 1px 2px rgba(32, 33, 36, 0.12), 0 2px 6px 2px rgba(32, 33, 36, 0.07);
+  --elev-3: 0 1px 3px rgba(32, 33, 36, 0.14), 0 4px 8px 3px rgba(32, 33, 36, 0.08);
+  --elev-4: 0 2px 3px rgba(32, 33, 36, 0.14), 0 6px 10px 4px rgba(32, 33, 36, 0.09);
+  --elev-5: 0 4px 4px rgba(32, 33, 36, 0.14), 0 8px 12px 6px rgba(32, 33, 36, 0.10);
 
   /* ---------- state layers ---------- */
   --state-hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
@@ -138,50 +155,51 @@
 
 #app[data-theme='dark'] {
   color-scheme: dark;
-  --md-primary: #FFB597;
-  --md-on-primary: #591D00;
-  --md-primary-container: #E27E52;
-  --md-on-primary-container: #5A1D00;
-  --md-secondary: #F4B9A2;
-  --md-on-secondary: #4B2717;
-  --md-secondary-container: #683F2D;
-  --md-on-secondary-container: #E5AB94;
-  --md-tertiary: #CECC57;
-  --md-on-tertiary: #333200;
-  --md-tertiary-container: #B2B03E;
-  --md-on-tertiary-container: #434200;
+  --md-primary: #FFB68F;
+  --md-on-primary: #4A1A00;
+  --md-primary-container: #8A3A0E;
+  --md-on-primary-container: #FFDCC7;
+  /* dark keeps selections grey: a peach fill at this tone turns to mud */
+  --md-secondary: #C4C7CB;
+  --md-on-secondary: #1F2124;
+  --md-secondary-container: #303337;
+  --md-on-secondary-container: #E6E8EA;
+  --md-tertiary: #A8C7FA;
+  --md-on-tertiary: #00305E;
+  --md-tertiary-container: #0B3D91;
+  --md-on-tertiary-container: #D3E3FD;
   --md-error: #FFB4AB;
   --md-on-error: #690005;
-  --md-error-container: #93000A;
+  --md-error-container: #8C1D18;
   --md-on-error-container: #FFDAD6;
 
-  --md-surface: #1A110E;
-  --md-on-surface: #F1DFD9;
-  --md-on-surface-variant: #DBC1B7;
-  --md-surface-container-lowest: #140C09;
-  --md-surface-container-low: #221A16;
-  --md-surface-container: #271E1A;
-  --md-surface-container-high: #322824;
-  --md-surface-container-highest: #3D322E;
-  --md-surface-dim: #1A110E;
-  --md-surface-bright: #423733;
-  --md-surface-variant: #55433B;
+  --md-surface: #121316;
+  --md-on-surface: #E6E8EA;
+  --md-on-surface-variant: #A8AEB5;
+  --md-surface-container-lowest: #0D0E10;
+  --md-surface-container-low: #1A1C1F;
+  --md-surface-container: #1F2124;
+  --md-surface-container-high: #272A2E;
+  --md-surface-container-highest: #303337;
+  --md-surface-dim: #121316;
+  --md-surface-bright: #383C40;
+  --md-surface-variant: #2A2D31;
 
-  --md-outline: #A38C83;
-  --md-outline-variant: #55433B;
-  --md-inverse-surface: #F1DFD9;
-  --md-inverse-on-surface: #382E2A;
-  --md-inverse-primary: #99461F;
+  --md-outline: #8B9099;
+  --md-outline-variant: #44484D;
+  --md-inverse-surface: #E6E8EA;
+  --md-inverse-on-surface: #2E3236;
+  --md-inverse-primary: #C2410C;
 
-  --md-success: #A7D29E;
-  --md-success-container: #2A4F27;
-  --md-on-success-container: #C2EEB9;
-  --md-warning: #F4BD6E;
-  --md-warning-container: #624000;
-  --md-on-warning-container: #FFDDB2;
-  --md-info: #A6CAF1;
-  --md-info-container: #25496A;
-  --md-on-info-container: #CFE5FF;
+  --md-success: #7ADB95;
+  --md-success-container: #14532A;
+  --md-on-success-container: #C6F3D2;
+  --md-warning: #FFD08A;
+  --md-warning-container: #5C3A00;
+  --md-on-warning-container: #FFEBC7;
+  --md-info: #A8C7FA;
+  --md-info-container: #17427A;
+  --md-on-info-container: #D3E3FD;
 
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.42), 0 1px 3px 1px rgba(0, 0, 0, 0.26);
   --elev-2: 0 1px 2px rgba(0, 0, 0, 0.45), 0 2px 6px 2px rgba(0, 0, 0, 0.28);
@@ -191,7 +209,11 @@
 
   --state-hover: color-mix(in srgb, var(--md-on-surface) 10%, transparent);
   --state-press: color-mix(in srgb, var(--md-on-surface) 14%, transparent);
+  --md-sel-row: var(--md-surface-container-high);
 }
+
+/* the dark nav pill is grey, so the icon itself carries the brand colour */
+#app[data-theme='dark'] .cs-nav-item.active .cs-nav-ind { color: var(--md-primary); }
 
 /* ======================= base ======================= */
 :where(#app *) { box-sizing: border-box; margin: 0; padding: 0; }
@@ -269,7 +291,7 @@
   transition: background var(--dur-short) var(--ease-standard);
 }
 .cs-model-item:hover:not(:disabled) { background: var(--state-hover); }
-.cs-model-item.active { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
+.cs-model-item.active { background: var(--md-sel-row); color: var(--md-on-surface); font-weight: 600; }
 .cs-model-item.missing { color: var(--md-outline); }
 .cs-model-item-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cs-model-item-name em { font-style: normal; font-size: 12px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
@@ -317,7 +339,7 @@
 .cs-side {
   width: 96px; flex: none; display: flex; flex-direction: column; align-items: center;
   padding: 12px 0 14px; gap: 6px;
-  background: var(--md-surface-container-low);
+  background: var(--md-surface-container);
   border-right: 1px solid var(--md-outline-variant);
   overflow-y: auto; scrollbar-width: none;
 }
@@ -423,24 +445,19 @@
   transition: transform var(--dur-medium) var(--ease-standard), box-shadow var(--dur-medium) var(--ease-standard);
 }
 .cs-banner:hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
-/* A full-bleed container colour across a 300x148 block reads far too loud, so the
-   surface is a light tint and the saturated colour is kept for the icon tile only. */
-.cs-bn1 {
-  background: color-mix(in srgb, var(--md-primary-container) 24%, var(--md-surface-container-lowest));
-  color: var(--md-on-surface);
-  border: 1px solid color-mix(in srgb, var(--md-primary) 16%, transparent);
-}
-.cs-bn2 {
-  background: var(--md-surface-container-low);
+/* The white page carries these cards, exactly like the Chrome pages: a hairline
+   border, no wash. Colour is spent on the 64px icon tile instead - a solid
+   brand block on the left, a soft blue one on the right - so the eye gets two
+   coloured squares and a white field, not two tinted rectangles. */
+.cs-bn1, .cs-bn2 {
+  background: var(--md-surface-container-lowest);
   color: var(--md-on-surface);
   border: 1px solid var(--md-outline-variant);
 }
-.cs-bn1 .cs-bn-icon { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.cs-bn2 .cs-bn-icon { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-/* on a near-black surface the same 24% tint reads much hotter, so pull it back */
-#app[data-theme='dark'] .cs-bn1 {
-  background: color-mix(in srgb, var(--md-primary-container) 16%, var(--md-surface-container-low));
-}
+.cs-bn1 .cs-bn-icon { background: var(--md-primary); color: var(--md-on-primary); }
+.cs-bn2 .cs-bn-icon { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+/* the corner discs are decoration: neutral so they never tint the card peach */
+.cs-bn-art i { background: color-mix(in srgb, var(--md-on-surface) 4%, transparent); }
 .cs-bn-icon {
   width: 64px; height: 64px; border-radius: var(--shape-r); flex: none; display: grid; place-items: center;
   background: color-mix(in srgb, currentColor 14%, transparent);
@@ -450,7 +467,7 @@
 .cs-bn-txt b { display: block; font-size: 22px; line-height: 28px; font-weight: 500; margin-bottom: 4px; }
 .cs-bn-txt span { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); display: block; }
 .cs-bn-art { position: absolute; inset: 0; pointer-events: none; }
-.cs-bn-art i { position: absolute; border-radius: var(--shape-circle); background: color-mix(in srgb, var(--md-primary) 9%, transparent); }
+.cs-bn-art i { position: absolute; border-radius: var(--shape-circle); }
 .cs-bn-art i:nth-child(1) { width: 180px; height: 180px; right: -50px; top: -70px; }
 .cs-bn-art i:nth-child(2) { width: 96px; height: 96px; right: 44px; bottom: -44px; }
 
@@ -567,14 +584,14 @@
   border-radius: var(--shape-r); text-align: left; transition: background var(--dur-short) var(--ease-standard);
 }
 .cs-vitem:hover { background: var(--state-hover); }
-.cs-vitem.active { background: var(--md-secondary-container); }
+.cs-vitem.active { background: var(--md-sel-row); }
 .cs-vitem-cover { width: 40px; height: 40px; border-radius: var(--shape-r); flex: none; position: relative; overflow: hidden; }
 .cs-vitem-cover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cs-vitem-meta { flex: 1; min-width: 0; }
 .cs-vitem-meta b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cs-vitem.active .cs-vitem-meta b { color: var(--md-on-secondary-container); }
+.cs-vitem.active .cs-vitem-meta b { color: var(--md-on-surface); }
 .cs-vitem-meta span { display: block; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cs-vitem-check { color: var(--md-on-secondary-container); flex: none; }
+.cs-vitem-check { color: var(--md-primary); flex: none; }
 
 .cs-mid { flex: 1; min-width: 0; position: relative; }
 .cs-input {
@@ -732,7 +749,7 @@
   text-align: left; transition: background var(--dur-short) var(--ease-standard);
 }
 .synth-voice:hover { background: var(--md-surface-container-low); }
-.synth-voice.on { background: var(--md-secondary-container); }
+.synth-voice.on { background: var(--md-sel-row); }
 .synth-voice-cover { width: 40px; height: 40px; border-radius: var(--shape-r); flex: none; position: relative; overflow: hidden; }
 .synth-voice-cover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .synth-voice-meta { flex: 1; min-width: 0; }
@@ -744,9 +761,9 @@
   display: block; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.synth-voice.on .synth-voice-meta b { color: var(--md-on-secondary-container); }
-.synth-voice.on .synth-voice-meta span { color: var(--md-on-secondary-container); opacity: 0.82; }
-.synth-voice-check { flex: none; color: var(--md-on-secondary-container); }
+.synth-voice.on .synth-voice-meta b { color: var(--md-on-surface); }
+.synth-voice.on .synth-voice-meta span { color: var(--md-on-surface-variant); }
+.synth-voice-check { flex: none; color: var(--md-primary); }
 
 .synth-progress { display: flex; flex-direction: column; gap: 8px; }
 .synth-prog-bar { height: 6px; border-radius: var(--shape-r); background: var(--md-surface-container-highest); overflow: hidden; }
@@ -888,8 +905,10 @@
 }
 .cs-primary { color: var(--md-on-primary); background: var(--md-primary); }
 .cs-primary:hover:not(:disabled) { box-shadow: var(--elev-1); filter: brightness(1.06); }
-.cs-tonal { color: var(--md-on-secondary-container); background: var(--md-secondary-container); }
-.cs-tonal:hover:not(:disabled) { filter: brightness(0.97); box-shadow: var(--elev-1); }
+.cs-tonal { color: var(--md-on-surface); background: var(--md-surface-container-high); }
+/* Chrome's secondary button is a grey chip, not a tinted one: keeps the page
+   white and leaves the brand colour for the one primary action per screen */
+.cs-tonal:hover:not(:disabled) { background: var(--md-surface-container-highest); }
 .cs-ghost { color: var(--md-on-surface-variant); background: transparent; border: 1px solid var(--md-outline); }
 .cs-ghost:hover:not(:disabled) { background: var(--state-hover); color: var(--md-on-surface); }
 .cs-text { color: var(--md-primary); background: transparent; padding: 0 12px; }
@@ -915,7 +934,9 @@
 #cs-play:disabled { opacity: 0.38; }
 .cs-wave { display: flex; align-items: center; gap: 2.5px; width: 180px; height: 32px; }
 .cs-wave i { flex: 1; border-radius: var(--shape-r); background: var(--wave-rest); min-height: 3px; transition: background 0.2s, height 0.18s ease-out; }
-.cs-wave i.done { background: var(--md-primary-container); }
+/* played bars are neutral ink; only the live head is the accent, so a finished
+   clip reads as text rather than as a slab of brand colour */
+.cs-wave i.done { background: color-mix(in srgb, var(--md-on-surface) 34%, transparent); }
 .cs-wave i.live { background: var(--md-primary); }
 .cs-time { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cs-gen-badge {
@@ -942,7 +963,7 @@
   transition: background var(--dur-short) var(--ease-standard);
 }
 .cs-hitem:hover { background: var(--state-hover); }
-.cs-hitem.active { background: var(--md-secondary-container); }
+.cs-hitem.active { background: var(--md-sel-row); }
 .cs-hcover { width: 48px; height: 48px; border-radius: var(--shape-r); flex: none; position: relative; overflow: hidden; }
 .cs-hcover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cs-hprog { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--md-primary-container) 78%, transparent); pointer-events: none; }
@@ -1114,7 +1135,7 @@
   -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: none; cursor: pointer; margin: 4px 0;
 }
 .st-field input[type='range']::-webkit-slider-runnable-track, .md-slider::-webkit-slider-runnable-track {
-  height: 4px; border-radius: var(--shape-r); background: var(--md-secondary-container);
+  height: 4px; border-radius: var(--shape-r); background: var(--md-surface-container-highest);
 }
 .st-field input[type='range']::-webkit-slider-thumb, .md-slider::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: var(--shape-r);
@@ -1122,7 +1143,7 @@
   transition: transform var(--dur-short) var(--ease-spring);
 }
 .st-field input[type='range']::-webkit-slider-thumb:hover, .md-slider::-webkit-slider-thumb:hover { transform: scale(1.18); }
-.st-field input[type='range']::-moz-range-track, .md-slider::-moz-range-track { height: 4px; border-radius: var(--shape-r); background: var(--md-secondary-container); }
+.st-field input[type='range']::-moz-range-track, .md-slider::-moz-range-track { height: 4px; border-radius: var(--shape-r); background: var(--md-surface-container-highest); }
 .st-field input[type='range']::-moz-range-thumb, .md-slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: var(--shape-r); background: var(--md-primary); border: 3px solid var(--md-surface-container-lowest); }
 
 .st-params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
@@ -1232,7 +1253,7 @@
 }
 .set-mode:last-child { border-bottom: none; }
 .set-mode:hover:not(:disabled) { background: var(--state-hover); }
-.set-mode.on { background: color-mix(in srgb, var(--md-secondary-container) 45%, transparent); }
+.set-mode.on { background: color-mix(in srgb, var(--md-sel-row) 55%, transparent); }
 .set-mode:disabled { opacity: 0.5; }
 .set-mode-icon {
   width: 40px; height: 40px; border-radius: var(--shape-r); display: grid; place-items: center; flex: none;
@@ -1355,7 +1376,7 @@
 }
 .hist-row:last-child { border-bottom: none; }
 .hist-row:hover { background: var(--state-hover); }
-.hist-row.active { background: color-mix(in srgb, var(--md-secondary-container) 45%, transparent); }
+.hist-row.active { background: color-mix(in srgb, var(--md-sel-row) 55%, transparent); }
 
 .hist-cover { width: 52px; height: 52px; border-radius: var(--shape-r); flex: none; position: relative; overflow: hidden; display: grid; place-items: center; }
 .hist-cover .hist-cover-btn {
@@ -1413,7 +1434,7 @@
   width: 24px; height: 24px; border-radius: var(--shape-r); display: grid; place-items: center; flex: none;
   font-style: normal; font-size: 12px; background: var(--md-surface-container-highest);
 }
-.clone-step.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.clone-step.on { background: var(--md-sel-row); color: var(--md-on-surface); }
 .clone-step.on i { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .clone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
 .clone-card {

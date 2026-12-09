@@ -59,6 +59,16 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 920, dev
 await send('Page.navigate', { url: PAGE_URL });
 await sleep(2400);
 
+// The theme is persisted in localStorage, so a previous dark run would leave the
+// page dark and make the "dark sweep changes the surface" check pass/fail by
+// accident. Pin the light theme first: every run must start from the same state.
+await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  if (st.theme === 'dark') st.toggleTheme();
+  return st.theme;
+})()`, true);
+await sleep(400);
+
 const VOICES = [
   { id: 'v1', name: '温柔女声', tags: ['中文', '温柔', '治愈'], cat: 'hot', hue: 24, art: 'bars', duration: 6, favorite: false, source: 'preset' },
   { id: 'v2', name: '磁性男声', tags: ['中文', '磁性', '沉稳'], cat: 'hot', hue: 210, art: 'rings', duration: 6, favorite: true, source: 'preset' },

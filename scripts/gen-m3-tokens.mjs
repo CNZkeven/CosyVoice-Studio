@@ -13,8 +13,14 @@
 //   node .tmp-gen.mjs extra
 //     derives the semantic success / warning / info accents in HCT
 //
-// `content` is the scheme actually adopted: its primaryContainer lands on the
-// brand orange while onPrimaryContainer keeps enough contrast.
+// Only the BRAND roles (primary / secondary / tertiary + their containers) are
+// taken from the scheme now. The neutral ramp is deliberately NOT: a scheme
+// seeded on orange tints every grey peach, which is what made the whole app
+// feel orange. src/styles.css keeps those greys at HCT chroma 0 (Google's
+// #FFFFFF / #F8F9FA / #F1F3F4 / #E8EAED / #DEE1E5), with primary at the seed
+// hue tone 40 and primary-container at tone 92.
+//
+//   node .tmp-gen.mjs roles 16738847 content primary,primaryContainer,onPrimary,onPrimaryContainer
 import { Hct } from '../node_modules/@material/material-color-utilities/hct/hct.js';
 import { SchemeVibrant } from '../node_modules/@material/material-color-utilities/scheme/scheme_vibrant.js';
 import { SchemeExpressive } from '../node_modules/@material/material-color-utilities/scheme/scheme_expressive.js';
