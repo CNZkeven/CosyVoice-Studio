@@ -124,29 +124,100 @@ export const CAT_LABELS: Record<string, string> = {
   user: '我的克隆',
 };
 
-// chips -> instruct2 fragment, grouped so only one per group applies
+// chips -> instruct2 fragment, grouped so only one per group applies.
+// The dialect list is the exact set the model was trained on
+// (cosyvoice/utils/common.py#instruct_list); the rest are natural-language
+// controls the instruct model also follows.
+export type ChipGroup = 'd' | 'e' | 's' | 'v' | 't';
+
 export interface ChipDef {
   label: string;
-  group: 'd' | 'e' | 's';
+  group: ChipGroup;
   instruct: string;
 }
 
+export const CHIP_GROUPS: { id: ChipGroup; label: string; kind: 'select' | 'chips' }[] = [
+  { id: 'd', label: '方言', kind: 'select' },
+  { id: 'e', label: '情绪', kind: 'chips' },
+  { id: 's', label: '语速', kind: 'chips' },
+  { id: 'v', label: '音量', kind: 'chips' },
+  { id: 't', label: '风格', kind: 'chips' },
+];
+
+const DIALECTS = [
+  '粤语', '四川话', '东北话', '天津话', '上海话', '河南话', '湖南话',
+  '陕西话', '山东话', '闽南话', '湖北话', '江西话', '山西话', '云南话',
+  '贵州话', '甘肃话', '宁夏话',
+];
+
+const DIALECT_INSTRUCT: Record<string, string> = {
+  粤语: '请用广东话表达。',
+  闽南话: '请用闽南话表达。',
+};
+
 export const INSTRUCT_CHIPS: ChipDef[] = [
-  { label: '粤语', group: 'd', instruct: '请用广东话表达。' },
-  { label: '四川话', group: 'd', instruct: '请用四川话表达。' },
-  { label: '上海话', group: 'd', instruct: '请用上海话表达。' },
-  { label: '东北话', group: 'd', instruct: '请用东北话表达。' },
-  { label: '开心', group: 'e', instruct: '请非常开心地说这句话。' },
+  ...DIALECTS.map((label) => ({
+    label,
+    group: 'd' as ChipGroup,
+    instruct: DIALECT_INSTRUCT[label] || `请用${label}表达。`,
+  })),
+  { label: '开心', group: 'e', instruct: '请非常开心地说一句话。' },
   { label: '伤心', group: 'e', instruct: '请非常伤心地说一句话。' },
-  { label: '生气', group: 'e', instruct: '请非常生气地说这句话。' },
-  { label: '语速快', group: 's', instruct: '请用尽可能快地语速说一句话。' },
-  { label: '语速慢', group: 's', instruct: '请用尽可能慢地语速说一句话。' },
+  { label: '生气', group: 'e', instruct: '请非常生气地说一句话。' },
+  { label: '平静', group: 'e', instruct: '请用平静、克制的语气说这句话。' },
+  { label: '惊讶', group: 'e', instruct: '请用很惊讶的语气说这句话。' },
+  { label: '撒娇', group: 'e', instruct: '请用撒娇的语气说这句话。' },
+  { label: '委屈', group: 'e', instruct: '请用委屈、难过的语气说这句话。' },
+  { label: '疲惫', group: 'e', instruct: '请用疲惫、有气无力的语气说这句话。' },
+  { label: '极快', group: 's', instruct: '请用尽可能快地语速说一句话。' },
+  { label: '稍快', group: 's', instruct: '请用稍快一点的语速说这句话。' },
+  { label: '稍慢', group: 's', instruct: '请用稍慢一点的语速说这句话。' },
+  { label: '极慢', group: 's', instruct: '请用尽可能慢地语速说一句话。' },
+  { label: '轻声', group: 'v', instruct: 'Please say a sentence in a very soft voice.' },
+  { label: '大声', group: 'v', instruct: 'Please say a sentence as loudly as possible.' },
+  { label: '新闻播报', group: 't', instruct: '请用新闻播音员的语气播报这句话。' },
+  { label: '讲故事', group: 't', instruct: '请像给孩子讲故事一样说这句话。' },
+  { label: '耳语', group: 't', instruct: '请用耳语的音量说这句话。' },
+  { label: '小猪佩奇', group: 't', instruct: '我想体验一下小猪佩奇风格，可以吗？' },
+  { label: '机器人', group: 't', instruct: '你可以尝试用机器人的方式解答吗？' },
 ];
 
 export const TAG_INSERTS: { label: string; tag: string }[] = [
   { label: 'breath', tag: '[breath]' },
   { label: 'laughter', tag: '[laughter]' },
   { label: 'sigh', tag: '[sigh]' },
-  { label: 'strong', tag: '<strong></strong>' },
   { label: 'cough', tag: '[cough]' },
+  { label: 'noise', tag: '[noise]' },
+  { label: 'lipsmack', tag: '[lipsmack]' },
+  { label: 'strong', tag: '<strong></strong>' },
+  { label: 'laughter 标签', tag: '<laughter></laughter>' },
 ];
+
+/**
+ * Per-synthesis overrides. Everything here maps 1:1 onto a backend inference
+ * argument; the "service defaults" on 合成服务 are the same numbers, this is
+ * just the one-off override layer.
+ */
+export interface SynthParams {
+  /** waveform time-stretch, 0.5 – 2.0 (backend `speed`) */
+  speed: number;
+  /** null -> a fresh random seed per run */
+  seed: number | null;
+  topK: number;
+  flowSteps: number;
+  maxRatio: number;
+  minRatio: number;
+  sentMinLen: number;
+  textFrontend: boolean;
+}
+
+export const SYNTH_DEFAULTS: SynthParams = {
+  speed: 1,
+  seed: null,
+  topK: 25,
+  flowSteps: 10,
+  maxRatio: 20,
+  minRatio: 2,
+  sentMinLen: 18,
+  textFrontend: true,
+};

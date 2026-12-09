@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress, ServerPhase, ServerState } from './types';
+import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress, ServerPhase, ServerState, SynthParams } from './types';
 import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig, HealthPayload } from './api';
-import { INSTRUCT_CHIPS } from './types';
+import { INSTRUCT_CHIPS, SYNTH_DEFAULTS } from './types';
 import * as api from './api';
 import { StreamPlayer } from './audio';
 import { idbPut, idbGet, idbDel, idbClear } from './idb';
@@ -111,6 +111,13 @@ interface StudioState {
 
   text: string;
   chips: string[]; // selected chip labels
+  /** free-form instruct line, appended after the chips */
+  customInstruct: string;
+  synthParams: SynthParams;
+  /** true once the user touched a knob: the panel then stops mirroring the server defaults */
+  synthDirty: boolean;
+  /** seed actually used by the last run (kept for "reproduce this clip") */
+  lastRunSeed: number | null;
   status: GenStatus;
   genProgress: number; // 0..1 received
   playProgress: number; // 0..1 played
@@ -178,6 +185,12 @@ interface StudioState {
   setSearch(s: string): void;
   setText(t: string): void;
   toggleChip(label: string, group: string): void;
+  /** radio-style select for a whole group (used by the dialect dropdown); '' clears it */
+  setGroupChip(group: string, label: string): void;
+  setCustomInstruct(v: string): void;
+  setSynthParams(patch: Partial<SynthParams>): void;
+  /** fall back to the server's own defaults */
+  resetSynthParams(): void;
   setHistoryOpen(open: boolean): void;
   setModalVoice(v: Voice | null): void;
   addHistory(item: HistoryItem): void;
@@ -296,6 +309,40 @@ function saveHistory(items: HistoryItem[]): void {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(items.map(({ audio, ...rest }) => rest)));
 }
 
+const SYNTH_KEY = 'cosy-synth-params';
+
+// Settings are typed by hand into localStorage too, so clamp everything back
+// into the range the backend accepts before it reaches a request.
+function loadSynthParams(): { params: SynthParams; dirty: boolean } {
+  const p: SynthParams = { ...SYNTH_DEFAULTS };
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(SYNTH_KEY) || 'null');
+  } catch {
+    return { params: p, dirty: false };
+  }
+  if (!raw || typeof raw !== 'object') return { params: p, dirty: false };
+  const row = raw as Record<string, unknown>;
+  const num = (v: unknown, lo: number, hi: number, fb: number) =>
+    (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fb);
+  const seed = row.seed;
+  return {
+    params: {
+      speed: Math.round(num(row.speed, 0.5, 2, p.speed) * 100) / 100,
+      seed: typeof seed === 'number' && Number.isFinite(seed) ? Math.max(0, Math.floor(seed)) : null,
+      topK: Math.round(num(row.topK, 1, 100, p.topK)),
+      flowSteps: Math.round(num(row.flowSteps, 2, 40, p.flowSteps)),
+      maxRatio: Math.round(num(row.maxRatio, 2, 60, p.maxRatio)),
+      minRatio: Math.round(num(row.minRatio, 1, 20, p.minRatio)),
+      sentMinLen: Math.round(num(row.sentMinLen, 4, 80, p.sentMinLen)),
+      textFrontend: typeof row.textFrontend === 'boolean' ? row.textFrontend : p.textFrontend,
+    },
+    dirty: true,
+  };
+}
+
+const initialSynth = loadSynthParams();
+
 export const useStudio = create<StudioState>((set, get) => ({
   view: 'square',
   theme: (localStorage.getItem('cosy-studio-theme') as 'light' | 'dark') || 'light',
@@ -349,6 +396,10 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   text: '',
   chips: [],
+  customInstruct: '',
+  synthParams: initialSynth.params,
+  synthDirty: initialSynth.dirty,
+  lastRunSeed: null,
   status: 'idle',
   genProgress: 0,
   playProgress: 0,
@@ -534,10 +585,17 @@ export const useStudio = create<StudioState>((set, get) => ({
     });
 
     const chipInstruct = INSTRUCT_CHIPS.filter((c) => st.chips.includes(c.label)).map((c) => c.instruct).join(' ');
+    const custom = st.customInstruct.trim();
+    const instruct = [chipInstruct, custom].filter(Boolean).join(' ');
+    const p = st.synthParams;
+    const seed = p.seed ?? Math.floor(Math.random() * 1e8);
     const req: GenParams = {
-      voice_id: voice.id, text: st.text, instruct: chipInstruct,
-      seed: Math.floor(Math.random() * 1e8),
+      voice_id: voice.id, text: st.text, instruct, seed,
+      speed: p.speed, top_k: p.topK, flow_steps: p.flowSteps,
+      max_ratio: p.maxRatio, min_ratio: p.minRatio,
+      sent_min_len: p.sentMinLen, text_frontend: p.textFrontend,
     };
+    set({ lastRunSeed: seed });
 
     const handle = api.streamTts(req, {
       onStart: () => { /* player ensured */ },
@@ -653,6 +711,19 @@ export const useStudio = create<StudioState>((set, get) => ({
       let service: ServiceConfig | null = null;
       try { service = await api.getService(); } catch { /* noop */ }
       if (service?.auth_enabled && get().localApiKey) api.setApiKey(get().localApiKey);
+      // untouched knobs mirror the server's defaults; once the user moved one,
+      // our override wins (and survives a restart).
+      const gd = service?.gen_defaults;
+      const mirror: Partial<StudioState> = gd && !get().synthDirty
+        ? {
+          synthParams: {
+            ...get().synthParams,
+            speed: gd.speed, topK: gd.top_k, flowSteps: gd.flow_steps,
+            maxRatio: gd.max_ratio, minRatio: gd.min_ratio,
+            sentMinLen: gd.sent_min_len, textFrontend: gd.text_frontend,
+          },
+        }
+        : {};
       set({
         serverOnline: true,
         serverPhase: 'ready',
@@ -668,6 +739,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         serviceConfig: service,
         currentVoiceId: get().currentVoiceId || voices[0]?.id || '',
       });
+      if (Object.keys(mirror).length) set(mirror);
     } catch {
       set({ serverOnline: false });
     }
@@ -740,6 +812,28 @@ export const useStudio = create<StudioState>((set, get) => ({
       chips.push(label);
     }
     set({ chips });
+  },
+  setGroupChip: (group, label) => {
+    const rest = get().chips.filter((c) => !INSTRUCT_CHIPS.some((d) => d.label === c && d.group === group));
+    set({ chips: label ? [...rest, label] : rest });
+  },
+  setCustomInstruct: (customInstruct) => set({ customInstruct }),
+  setSynthParams: (patch) => {
+    const next = { ...get().synthParams, ...patch };
+    localStorage.setItem(SYNTH_KEY, JSON.stringify(next));
+    set({ synthParams: next, synthDirty: true });
+  },
+  resetSynthParams: () => {
+    localStorage.removeItem(SYNTH_KEY);
+    const gd = get().serviceConfig?.gen_defaults;
+    const next: SynthParams = gd
+      ? {
+        speed: gd.speed, seed: null, topK: gd.top_k, flowSteps: gd.flow_steps,
+        maxRatio: gd.max_ratio, minRatio: gd.min_ratio, sentMinLen: gd.sent_min_len,
+        textFrontend: gd.text_frontend,
+      }
+      : { ...SYNTH_DEFAULTS };
+    set({ synthParams: next, synthDirty: false });
   },
   setHistoryOpen: (historyOpen) => set({ historyOpen }),
   setModalVoice: (modalVoice) => set({ modalVoice }),

@@ -152,6 +152,11 @@ const composer = await evaluate(`(() => {
     chips: document.querySelectorAll('.synth-chips .chip').length,
     tags: document.querySelectorAll('.synth-tag').length,
     voices: document.querySelectorAll('.synth-voice').length,
+    dialects: document.querySelectorAll('.synth-select option').length,
+    custom: !!document.querySelector('.synth-input[aria-label="自定义指令"]'),
+    params: !!document.querySelector('.synth-disclose'),
+    seed: !!document.querySelector('.synth-input[aria-label="随机种子"]'),
+    flag: document.querySelector('.synth-flag')?.textContent || '',
     railActive: document.querySelector('.cs-nav-item.active')?.textContent.trim() || '',
     fab: !!document.querySelector('.cs-gen'),
   };
@@ -160,13 +165,53 @@ if (!composer.found) problems.push('composer page did not open from the docked b
 else {
   if (composer.view !== 'synth') problems.push('docked bar did not navigate to the composer page: ' + composer.view);
   if (composer.value !== '') problems.push('composer still ships prefilled text: ' + JSON.stringify(composer.value));
-  if (composer.chips < 9) problems.push('tone chips missing on the composer page: ' + composer.chips);
+  if (composer.chips < 18) problems.push('tone chips are too thin — the reference webui exposes many more: ' + composer.chips);
+  if (composer.dialects < 18) problems.push('dialect list is incomplete: ' + composer.dialects);
+  if (!composer.custom) problems.push('free-form instruct field missing');
+  if (!composer.params) problems.push('per-synthesis parameter panel missing');
+  if (!composer.seed) problems.push('seed control missing');
+  if (composer.flag !== '跟随服务默认') problems.push('parameter panel does not show its default state: ' + composer.flag);
   if (composer.tags < 5) problems.push('insert tags missing on the composer page: ' + composer.tags);
   if (composer.voices < 5) problems.push('voice list missing on the composer page: ' + composer.voices);
   if (composer.railActive !== '合成') problems.push('rail does not mark the composer as active: ' + composer.railActive);
   if (composer.fab) problems.push('docked FAB duplicates the composer primary action on its own page');
 }
 shots.push(await shot('31-m3-composer.png'));
+
+// every knob the reference webui had must be reachable here (speed, seed,
+// top_k, flow steps, length ratios, chunking, frontend)
+await evaluate(`(() => { document.querySelector('.synth-disclose').click(); return true; })()`, true);
+await sleep(450);
+const tparams = await evaluate(`(() => ({
+  sliders: [...document.querySelectorAll('.synth-wrap input[type=range]')].map((s) => s.getAttribute('aria-label')),
+  switchLabel: document.querySelector('.synth-adv-switch b')?.textContent || '',
+  disclose: document.querySelector('.synth-disclose')?.getAttribute('aria-expanded') || '',
+}))()`);
+if (tparams.disclose !== 'true') problems.push('advanced parameter disclosure did not expand');
+for (const want of ['语速', '推理步数', '采样 Top-K', '长度上限', '长度下限', '切分长度']) {
+  if (!tparams.sliders.includes(want)) problems.push(`composer slider missing: ${want} (${tparams.sliders})`);
+}
+if (tparams.switchLabel !== '文本正则化') problems.push('text frontend switch missing from the composer: ' + tparams.switchLabel);
+shots.push(await shot('31b-m3-composer-params.png'));
+
+// moving a knob flips the panel from "mirrors the server" to "overridden"
+await evaluate(`(() => { document.querySelector('.synth-step[aria-label="语速调快"]').click(); return true; })()`, true);
+await sleep(300);
+const dirty = await evaluate(`(() => ({
+  flag: document.querySelector('.synth-flag')?.textContent || '',
+  on: document.querySelector('.synth-flag')?.classList.contains('on') || false,
+  speed: window.__cosy.getState().synthParams.speed,
+  stored: !!localStorage.getItem('cosy-synth-params'),
+}))()`);
+if (!dirty.on || dirty.flag !== '已调整') problems.push('parameter panel did not switch to the overridden state: ' + dirty.flag);
+if (dirty.speed <= 1) problems.push('speed stepper did not change the value: ' + dirty.speed);
+if (!dirty.stored) problems.push('parameter overrides are not persisted');
+await evaluate(`(() => {
+  document.querySelector('.synth-flag') && null;
+  window.__cosy.getState().resetSynthParams();
+  return true;
+})()`, true);
+await sleep(200);
 
 await evaluate(`(() => { window.__cosy.getState().setView('square'); return true; })()`, true);
 await sleep(450);
