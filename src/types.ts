@@ -35,8 +35,33 @@ export interface HistoryItem {
 
 export type GenStatus = 'idle' | 'generating' | 'playing';
 
+export type InstallKind = 'env-gpu' | 'env-cpu' | 'models';
+
+export interface InstallProgress {
+  kind: InstallKind;
+  percent: number;
+  phase: 'extract' | 'finalize';
+}
+
+export interface ServerState {
+  running: boolean;
+  pid: number | null;
+  port: number;
+}
+
 export interface WindowStudio {
   serverUrl(): Promise<string>;
+  server: {
+    state(): Promise<ServerState>;
+    start(): Promise<{ ok: boolean; running: boolean; port: number }>;
+    stop(): Promise<{ ok: boolean; running: boolean }>;
+    restart(opts?: { stopOnly?: boolean }): Promise<{ ok: boolean; running: boolean; port: number; elapsedMs?: number }>;
+    onState(cb: (s: ServerState) => void): void;
+  };
+  app: {
+    relaunch(): Promise<void>;
+    showWindow(): Promise<void>;
+  };
   win: {
     minimize(): void;
     maximize(): void;
@@ -48,7 +73,7 @@ export interface WindowStudio {
     install(archivePath: string, kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string; dir?: string }>;
     uninstall(kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string }>;
     pickArchive(title: string): Promise<{ picked: boolean; path?: string }>;
-    onInstallProgress(cb: (pct: number) => void): void;
+    onInstallProgress(cb: (p: InstallProgress) => void): void;
   };
   models: {
     install(archivePath: string): Promise<{ ok: boolean; message: string; dir?: string }>;

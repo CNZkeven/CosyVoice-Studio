@@ -4,6 +4,7 @@ import * as api from '../api';
 import { useStudio } from '../store';
 import { Switch } from './StreamPage';
 import type { KeepMode, DevicePref } from '../api';
+import { checkArchiveName, type ArchiveCheck } from '../installGuard';
 
 const MODES: { id: KeepMode; title: string; desc: string; icon: typeof Zap }[] = [
   { id: 'always', title: '常驻显存', desc: '模型始终加载在显存中，响应最快（约 9 GB 显存）', icon: Zap },
@@ -29,6 +30,7 @@ export function SettingsPage() {
     keepMode, setKeepMode, keepSaving, resident, refreshResidency,
     devicePref, setDevicePref, activeDevice, devices, deviceSaving,
     sysInfo, loadSystemInfo,
+    beginInstall, patchInstall, clearInstall, showDialog, reconnectBackend,
   } = useStudio();
   const [backendStatus, setBackendStatus] = useState<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean } | null>(null);
   const [backendBusy, setBackendBusy] = useState(false);
@@ -37,12 +39,111 @@ export function SettingsPage() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelMsg, setModelMsg] = useState('');
 
-  const [installPct, setInstallPct] = useState<number | null>(null);
   useEffect(() => {
     void window.studio?.backend.status().then(setBackendStatus);
     void window.studio?.models.status().then(setModelStatus);
-    window.studio?.backend.onInstallProgress((pct) => setInstallPct(pct));
   }, []);
+
+  // Non-standard file names still install, but only after an explicit confirm.
+  const confirmNonStandard = (check: ArchiveCheck): Promise<boolean> => new Promise((resolve) => {
+    showDialog({
+      tone: 'warn',
+      title: '安装包名称不符合规范',
+      message: `当前文件：${check.name}\n官方命名：${check.expected}\n\n该文件不像是本应用发布的安装包，继续安装可能失败或解压出错误的结构。仍要继续吗？`,
+      confirmLabel: '仍要安装',
+      cancelLabel: '取消',
+      onConfirm: () => resolve(true),
+      onCancel: () => resolve(false),
+    });
+  });
+
+  const installEnv = async (kind: 'gpu' | 'cpu') => {
+    const label = kind === 'gpu' ? 'GPU 推理环境' : 'CPU 推理环境';
+    setBackendBusy(true);
+    setBackendMsg('');
+    try {
+      const pick = await window.studio?.backend.pickArchive(`选择 ${label}包`);
+      if (!pick?.picked || !pick.path) return;
+      const check = checkArchiveName(pick.path, kind === 'gpu' ? 'env-gpu' : 'env-cpu');
+      if (!check.ok && !(await confirmNonStandard(check))) return;
+
+      beginInstall({ kind: kind === 'gpu' ? 'env-gpu' : 'env-cpu', title: `正在安装 ${label}`, subtitle: check.name });
+      const r = await window.studio?.backend.install(pick.path, kind);
+      if (!r?.ok) {
+        clearInstall();
+        showDialog({ tone: 'error', title: `${label}安装失败`, message: r?.message || '未知错误' });
+        return;
+      }
+      patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
+      const ok = await reconnectBackend();
+      clearInstall();
+      const st = await window.studio?.backend.status();
+      if (st) setBackendStatus(st);
+      setBackendMsg(ok ? `${r.message}，后端已连接` : r.message);
+      showDialog({
+        tone: ok ? 'ok' : 'warn',
+        title: ok ? '安装完成' : '安装完成，但后端未连接',
+        message: ok
+          ? `${label}已就绪，后端服务已自动启动并连接成功。建议重启应用让全部设置彻底生效。`
+          : `${label}已安装，但后端没能自动连接。请重启应用，然后到设置页确认环境状态；若仍失败，检查环境包是否完整。`,
+        restart: true,
+        cancelLabel: '稍后',
+      });
+    } finally {
+      setBackendBusy(false);
+    }
+  };
+
+  const uninstallEnv = async (kind: 'gpu' | 'cpu') => {
+    const label = kind === 'gpu' ? 'GPU 推理环境' : 'CPU 推理环境';
+    setBackendBusy(true);
+    setBackendMsg('');
+    try {
+      const r = await window.studio?.backend.uninstall(kind);
+      setBackendMsg(r?.message || '完成');
+      const st = await window.studio?.backend.status();
+      if (st) setBackendStatus(st);
+      showDialog({ tone: 'ok', title: '已卸载', message: `${label}已移除。后端服务已停止，重新安装后可再次连接。` });
+    } finally {
+      setBackendBusy(false);
+    }
+  };
+
+  const installModels = async () => {
+    setModelBusy(true);
+    setModelMsg('');
+    try {
+      const pick = await window.studio?.backend.pickArchive('选择模型包');
+      if (!pick?.picked || !pick.path) return;
+      const check = checkArchiveName(pick.path, 'models');
+      if (!check.ok && !(await confirmNonStandard(check))) return;
+
+      beginInstall({ kind: 'models', title: '正在安装模型包', subtitle: check.name });
+      const r = await window.studio?.models.install(pick.path);
+      if (!r?.ok) {
+        clearInstall();
+        showDialog({ tone: 'error', title: '模型包安装失败', message: r?.message || '未知错误' });
+        return;
+      }
+      patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
+      const ok = await reconnectBackend();
+      clearInstall();
+      const st = await window.studio?.models.status();
+      if (st) setModelStatus(st);
+      setModelMsg(r.message);
+      showDialog({
+        tone: ok ? 'ok' : 'warn',
+        title: ok ? '模型安装完成' : '模型安装完成，但后端未连接',
+        message: ok
+          ? '模型文件已就绪，后端服务已自动连接。建议重启应用后再开始合成。'
+          : '模型文件已就绪，但后端没能自动连接。请重启应用后在设置页确认模型与后端状态。',
+        restart: true,
+        cancelLabel: '稍后',
+      });
+    } finally {
+      setModelBusy(false);
+    }
+  };
 
   const gpuLabel = sysInfo?.gpus.length ? (sysInfo.rocm ? 'ROCm' : 'CUDA') : '';
 
@@ -126,24 +227,7 @@ export function SettingsPage() {
             {backendStatus && !backendStatus.gpuCompatible && (
               <p className="st-test fail" style={{ marginTop: 8 }}>推理环境与新版应用不兼容，请重新安装环境包</p>
             )}
-            <button className="cs-ghost" disabled={backendBusy} onClick={async () => {
-              setBackendBusy(true);
-              if (backendStatus?.gpuInstalled) {
-                const r = await window.studio?.backend.uninstall('gpu');
-                setBackendMsg(r?.message || '完成');
-                const st = await window.studio?.backend.status();
-                if (st) setBackendStatus(st);
-                setBackendBusy(false);
-                return;
-              }
-              const pick = await window.studio?.backend.pickArchive('选择 GPU 推理环境包');
-              if (!pick?.picked || !pick.path) { setBackendBusy(false); return; }
-              const r = await window.studio?.backend.install(pick.path, 'gpu');
-              setBackendMsg(r?.message || '完成');
-              const st = await window.studio?.backend.status();
-              if (st) setBackendStatus(st);
-              setBackendBusy(false);
-            }}>
+            <button className="cs-ghost" disabled={backendBusy} onClick={() => void (backendStatus?.gpuInstalled ? uninstallEnv('gpu') : installEnv('gpu'))}>
               {backendStatus?.gpuInstalled ? '卸载' : '选择环境包并安装'}
             </button>
           </div>
@@ -153,31 +237,14 @@ export function SettingsPage() {
             {backendStatus && !backendStatus.cpuCompatible && (
               <p className="st-test fail" style={{ marginTop: 8 }}>推理环境与新版应用不兼容，请重新安装环境包</p>
             )}
-            <button className="cs-ghost" disabled={backendBusy} onClick={async () => {
-              setBackendBusy(true);
-              if (backendStatus?.cpuInstalled) {
-                const r = await window.studio?.backend.uninstall('cpu');
-                setBackendMsg(r?.message || '完成');
-                const st = await window.studio?.backend.status();
-                if (st) setBackendStatus(st);
-                setBackendBusy(false);
-                return;
-              }
-              const pick = await window.studio?.backend.pickArchive('选择 CPU 推理环境包');
-              if (!pick?.picked || !pick.path) { setBackendBusy(false); return; }
-              const r = await window.studio?.backend.install(pick.path, 'cpu');
-              setBackendMsg(r?.message || '完成');
-              const st = await window.studio?.backend.status();
-              if (st) setBackendStatus(st);
-              setBackendBusy(false);
-            }}>
+            <button className="cs-ghost" disabled={backendBusy} onClick={() => void (backendStatus?.cpuInstalled ? uninstallEnv('cpu') : installEnv('cpu'))}>
               {backendStatus?.cpuInstalled ? '卸载' : '选择环境包并安装'}
             </button>
           </div>
         </div>
-        {backendMsg && <span className={backendMsg.includes('完成') ? 'st-test ok' : 'st-test'} style={{ marginTop: 10, display: 'inline-block' }}>{backendMsg}</span>}
-        {backendBusy && installPct !== null && (
-          <div className="st-progress" style={{ marginTop: 10 }}><div style={{ width: `${installPct}%` }} /></div>
+        {backendMsg && <span className={backendMsg.includes('完成') || backendMsg.includes('已连接') ? 'st-test ok' : 'st-test'} style={{ marginTop: 10, display: 'inline-block' }}>{backendMsg}</span>}
+        {backendBusy && (
+          <p className="set-note" style={{ marginTop: 8 }}>安装期间请勿关闭应用，进度会显示在应用中央的浮层里。</p>
         )}
         <div className="st-field" style={{ marginTop: 16, marginBottom: 0 }}>
           <label>打开软件自动加载模型<em>开启：启动后自动加载上次使用的模型；关闭：启动更快，需在右上角手动选择模型加载</em></label>
@@ -276,16 +343,7 @@ export function SettingsPage() {
           <div className="st-field" style={{ marginBottom: 0 }}>
             <label>安装模型包<em>选择 CosyVoice_Models_*.7z（Fun-CosyVoice3-0.5B，约 9 GB），自动解压到 %LOCALAPPDATA%\CosyVoiceStudio\models，完成后重启应用。也可手动放置到任意支持位置</em></label>
             <div className="st-row">
-              <button className="cs-ghost" disabled={modelBusy} onClick={async () => {
-                setModelBusy(true);
-                const pick = await window.studio?.backend.pickArchive('选择模型包');
-                if (!pick?.picked || !pick.path) { setModelBusy(false); return; }
-                const r = await window.studio?.models.install(pick.path);
-                setModelMsg(r?.message || '完成');
-                const st = await window.studio?.models.status();
-                if (st) setModelStatus(st);
-                setModelBusy(false);
-              }}>
+              <button className="cs-ghost" disabled={modelBusy} onClick={() => void installModels()}>
                 选择模型包并安装
               </button>
               {modelMsg && <span className={modelMsg.includes('完成') || modelMsg.includes('已存在') ? 'st-test ok' : 'st-test'} style={{ marginTop: 0 }}>{modelMsg}</span>}

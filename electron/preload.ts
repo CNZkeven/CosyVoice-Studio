@@ -2,6 +2,20 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('studio', {
   serverUrl: () => ipcRenderer.invoke('server:url'),
+  server: {
+    state: () => ipcRenderer.invoke('server:state') as Promise<{ running: boolean; pid: number | null; port: number }>,
+    start: () => ipcRenderer.invoke('server:start') as Promise<{ ok: boolean; running: boolean; port: number }>,
+    stop: () => ipcRenderer.invoke('server:stop') as Promise<{ ok: boolean; running: boolean }>,
+    restart: (opts?: { stopOnly?: boolean }) =>
+      ipcRenderer.invoke('server:restart', opts) as Promise<{ ok: boolean; running: boolean; port: number; elapsedMs?: number }>,
+    onState: (cb: (s: { running: boolean; pid: number | null; port: number }) => void) => {
+      ipcRenderer.on('server:state', (_e, s) => cb(s));
+    },
+  },
+  app: {
+    relaunch: () => ipcRenderer.invoke('app:relaunch'),
+    showWindow: () => ipcRenderer.invoke('window:show'),
+  },
   win: {
     minimize: () => ipcRenderer.invoke('win:minimize'),
     maximize: () => ipcRenderer.invoke('win:maximize'),
@@ -18,8 +32,8 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.invoke('backend:uninstall', kind) as Promise<{ ok: boolean; message: string }>,
     pickArchive: (title: string) =>
       ipcRenderer.invoke('backend:pickArchive', title) as Promise<{ picked: boolean; path?: string }>,
-    onInstallProgress: (cb: (pct: number) => void) => {
-      ipcRenderer.on('install:progress', (_e, pct) => cb(pct));
+    onInstallProgress: (cb: (p: { kind: 'env-gpu' | 'env-cpu' | 'models'; percent: number; phase: 'extract' | 'finalize' }) => void) => {
+      ipcRenderer.on('install:progress', (_e, p) => cb(p));
     },
   },
   models: {

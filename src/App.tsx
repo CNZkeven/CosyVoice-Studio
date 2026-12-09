@@ -9,6 +9,7 @@ import { HistoryDrawer } from './components/HistoryDrawer';
 import { ClonePage } from './components/ClonePage';
 import { HistoryPage } from './components/HistoryPage';
 import { SettingsPage } from './components/SettingsPage';
+import { AppDialogHost, InstallOverlay } from './components/InstallOverlay';
 
 export default function App() {
   const { view, theme, bootstrap, serverOnline } = useStudio();
@@ -19,6 +20,26 @@ export default function App() {
     const t = setInterval(() => { void bootstrap(); }, 2500);
     return () => clearInterval(t);
   }, [serverOnline, bootstrap]);
+
+  // Package installs report progress from the main process (7za -bsp1), so the
+  // overlay lives at app level instead of inside the settings page — switching
+  // pages mid-install must not lose the indicator.
+  useEffect(() => {
+    const bridge = window.studio;
+    bridge?.backend.onInstallProgress((p) => {
+      const st = useStudio.getState();
+      if (!st.installJob || st.installJob.kind !== p.kind) return;
+      st.patchInstall({
+        percent: p.percent,
+        phase: p.phase,
+        stage: p.phase === 'finalize' ? '正在校验并写入…' : `正在解压… ${p.percent}%`,
+      });
+    });
+    bridge?.server.onState((s) => {
+      if (s.running) void useStudio.getState().bootstrap();
+      else useStudio.setState({ serverOnline: false });
+    });
+  }, []);
 
   return (
     <div id="app" data-theme={theme}>
@@ -35,6 +56,8 @@ export default function App() {
         <HistoryDrawer />
       </div>
       <BottomBar />
+      <InstallOverlay />
+      <AppDialogHost />
     </div>
   );
 }

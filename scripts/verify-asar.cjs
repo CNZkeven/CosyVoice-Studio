@@ -43,6 +43,15 @@ if (!bundle.includes('导出文本')) problems.push('renderer bundle missing tra
 if (!bundle.includes('cosyvoice_history_')) problems.push('renderer bundle missing transcript file naming');
 if (!bundle.includes('exportBatch')) problems.push('renderer bundle does not call exportBatch');
 if (!main.includes('wav|csv|json')) problems.push('main.js export name allow-list is WAV-only');
+if (!main.includes('server:restart')) problems.push('main.js missing backend restart IPC');
+if (!main.includes('install:progress')) problems.push('main.js missing install progress events');
+if (!/\.Tray\(/.test(main)) problems.push('main.js missing tray icon');
+if (!pre.includes('server:restart')) problems.push('preload.js missing server restart bridge');
+if (!pre.includes('app:relaunch')) problems.push('preload.js missing relaunch bridge');
+if (!bundle.includes('install-ring')) problems.push('renderer bundle missing install progress ring');
+if (!bundle.includes('安装包名称不符合规范')) problems.push('renderer bundle missing package-name guard');
+if (!bundle.includes('立即重启')) problems.push('renderer bundle missing one-click restart');
+if (!bundle.includes('正在启动后端服务')) problems.push('renderer bundle missing backend reconnect stage');
 if (!norm.includes('/dist/pcm-worklet.js')) problems.push('pcm-worklet.js missing');
 
 // ---------- 2. extraResources ----------
@@ -53,6 +62,7 @@ const voiceDirs = fs.existsSync(voicesDir)
 if (voiceDirs < 15) problems.push(`voices incomplete (${voiceDirs}/15)`);
 if (!fs.existsSync(path.join(voicesDir, 'index.json'))) problems.push('voices/index.json missing');
 if (!fs.existsSync(path.join(appDir, 'resources', 'tools', '7za.exe'))) problems.push('tools/7za.exe missing');
+if (!fs.existsSync(path.join(appDir, 'resources', 'tray.png'))) problems.push('tray.png missing (tray icon would be blank)');
 for (const sub of ['cosyvoice', 'third_party']) {
   const p = path.join(appDir, 'resources', 'backend', sub);
   if (!fs.existsSync(p)) problems.push(`backend/${sub} missing`);

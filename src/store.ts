@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Voice, HistoryItem, GenStatus, ModelEntry } from './types';
+import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress } from './types';
 import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig } from './api';
 import { INSTRUCT_CHIPS } from './types';
 import * as api from './api';
@@ -54,6 +54,31 @@ let lastBlob: Blob | null = null;
 let cancelHandle: { cancel(): void } | null = null;
 let rafId = 0;
 
+export type InstallPhase = 'extract' | 'finalize' | 'starting' | 'done' | 'error';
+
+export interface InstallJob {
+  kind: InstallKind;
+  title: string;
+  subtitle?: string;
+  percent: number;
+  phase: InstallPhase;
+  stage: string;
+  error?: string;
+}
+
+export interface AppDialog {
+  tone: 'ok' | 'warn' | 'error';
+  title: string;
+  message: string;
+  /** primary action label; omit for a plain notice */
+  confirmLabel?: string;
+  cancelLabel?: string;
+  /** offer the one-click restart button */
+  restart?: boolean;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+}
+
 interface StudioState {
   view: View;
   theme: 'light' | 'dark';
@@ -93,6 +118,18 @@ interface StudioState {
   history: HistoryItem[];
   historyOpen: boolean;
   modalVoice: Voice | null;
+
+  // ---- package install overlay / blocking dialogs (blurred backdrop) ----
+  installJob: InstallJob | null;
+  dialog: AppDialog | null;
+  beginInstall(job: { kind: InstallKind; title: string; subtitle?: string }): void;
+  patchInstall(patch: Partial<InstallJob>): void;
+  finishInstall(patch?: Partial<InstallJob>): void;
+  clearInstall(): void;
+  showDialog(d: AppDialog): void;
+  closeDialog(): void;
+  /** Reconnect after an install: start/restart the backend, then re-bootstrap. */
+  reconnectBackend(): Promise<boolean>;
 
   // history playback (single global <audio>, so only one clip plays at a time)
   histId: string | null;
@@ -286,6 +323,40 @@ export const useStudio = create<StudioState>((set, get) => ({
   history: loadHistory(),
   historyOpen: false,
   modalVoice: null,
+
+  installJob: null,
+  dialog: null,
+  beginInstall: (job) => set({
+    installJob: {
+      kind: job.kind,
+      title: job.title,
+      subtitle: job.subtitle,
+      percent: 0,
+      phase: 'extract',
+      stage: '准备解压…',
+    },
+  }),
+  patchInstall: (patch) => set((s) => (s.installJob ? { installJob: { ...s.installJob, ...patch } } : {})),
+  finishInstall: (patch) => set((s) => (s.installJob ? { installJob: { ...s.installJob, ...patch, percent: 100 } } : {})),
+  clearInstall: () => set({ installJob: null }),
+  showDialog: (dialog) => set({ dialog }),
+  closeDialog: () => set({ dialog: null }),
+  reconnectBackend: async () => {
+    const bridge = typeof window !== 'undefined' ? window.studio?.server : undefined;
+    try {
+      if (bridge) {
+        const r = await bridge.restart();
+        if (!r.ok) { set({ serverOnline: false }); return false; }
+      }
+      // give the server a beat, then run the normal bootstrap so voices/models refresh
+      await new Promise((r) => setTimeout(r, 300));
+      await get().bootstrap();
+      return get().serverOnline;
+    } catch {
+      set({ serverOnline: false });
+      return false;
+    }
+  },
 
   histId: null,
   histPlaying: false,
@@ -681,3 +752,9 @@ histAudio.addEventListener('error', () => {
   if (histAudio.src) useStudio.setState({ histPlaying: false, histError: '音频解码失败' });
 });
 
+
+// Debug handle for the UI smoke test (and for diagnosing a stuck overlay in the
+// field). Exposing the zustand store is read/write but purely renderer-side.
+if (typeof window !== 'undefined') {
+  (window as unknown as { __cosy?: typeof useStudio }).__cosy = useStudio;
+}

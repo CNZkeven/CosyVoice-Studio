@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, Tray, Menu, nativeImage } from 'electron';
 import { spawn, ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -8,6 +8,11 @@ const IS_DEV = !!process.env.VITE_DEV;
 
 let win: BrowserWindow | null = null;
 let serverProc: ChildProcess | null = null;
+let serverAlive = false;
+let tray: Tray | null = null;
+let quitting = false;
+// guarded so a double-click on "安装" cannot run two extractors at once
+let installBusy = false;
 
 // supported layouts for a custom full-backend dir: backend-stage style
 // (root/python/python.exe + root/site-packages) or cosyvoice-checkout style
@@ -115,18 +120,30 @@ function healthCheck(timeoutMs: number): Promise<boolean> {
 
 async function ensureServer(): Promise<boolean> {
   serverPort = readConfiguredPort();
+  if (serverProc) {
+    // a spawn is already in flight — never start a second python process
+    const ok = await healthCheck(10_000);
+    serverAlive = ok;
+    return ok;
+  }
   if (await healthCheck(2500)) {
     console.log('[main] server already running, reusing');
+    serverAlive = true;
+    broadcastServerState();
     return true;
   }
   const backend = resolveBackend();
   if (!backend) {
     console.error('[main] no backend code/env found');
+    serverAlive = false;
+    broadcastServerState();
     return false;
   }
   const py = backend.python;
   if (!fs.existsSync(py)) {
     console.error('[main] python not found:', py);
+    serverAlive = false;
+    broadcastServerState();
     return false;
   }
   const envPath = path.dirname(py);
@@ -150,8 +167,52 @@ async function ensureServer(): Promise<boolean> {
   serverProc.on('exit', (code) => {
     console.log('[main] server exited with', code);
     serverProc = null;
+    serverAlive = false;
+    broadcastServerState();
+    rebuildTrayMenu();
   });
-  return healthCheck(180_000);
+  broadcastServerState();
+  const ok = await healthCheck(180_000);
+  serverAlive = ok;
+  broadcastServerState();
+  rebuildTrayMenu();
+  return ok;
+}
+
+function stopServer(): void {
+  if (!serverProc) {
+    serverAlive = false;
+    broadcastServerState();
+    return;
+  }
+  const p = serverProc;
+  serverProc = null;
+  serverAlive = false;
+  try { p.kill(); } catch { /* already gone */ }
+  broadcastServerState();
+  rebuildTrayMenu();
+}
+
+async function waitForServerDown(timeoutMs: number): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (!(await healthCheck(500))) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+async function restartServer(): Promise<boolean> {
+  stopServer();
+  // wait until the old process has actually released the port, otherwise the
+  // immediate health check can see the dying server and "reuse" it
+  await waitForServerDown(6000);
+  return ensureServer();
+}
+
+function broadcastServerState(): void {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('server:state', { running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort });
+  }
 }
 
 function createWindow() {
@@ -171,6 +232,15 @@ function createWindow() {
   });
   win.on('maximize', () => win?.webContents.send('window:maximized', true));
   win.on('unmaximize', () => win?.webContents.send('window:maximized', false));
+  // Tray app: closing the window keeps the backend alive in the notification area.
+  win.on('close', (e) => {
+    // Only hide when the tray is actually there — otherwise the app would
+    // become unreachable with no window and no icon.
+    if (quitting || !tray) return;
+    e.preventDefault();
+    win?.hide();
+  });
+  win.on('show', () => win?.webContents.send('server:state', { running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort }));
   if (IS_DEV) {
     win.loadURL('http://localhost:5173');
     win.webContents.openDevTools({ mode: 'detach' });
@@ -182,7 +252,32 @@ function createWindow() {
 ipcMain.handle('win:minimize', () => win?.minimize());
 ipcMain.handle('win:maximize', () => (win?.isMaximized() ? win?.unmaximize() : win?.maximize()));
 ipcMain.handle('win:close', () => win?.close());
+ipcMain.handle('window:show', () => {
+  if (!win) createWindow();
+  win?.show();
+  win?.focus();
+});
 ipcMain.handle('server:url', () => serverUrlNow());
+ipcMain.handle('server:state', () => ({ running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort }));
+ipcMain.handle('server:start', async () => {
+  const ok = await ensureServer();
+  return { ok, running: ok, port: serverPort };
+});
+ipcMain.handle('server:stop', () => {
+  stopServer();
+  return { ok: true, running: false };
+});
+ipcMain.handle('server:restart', async (_e, opts?: { stopOnly?: boolean }) => {
+  if (opts?.stopOnly) { stopServer(); return { ok: true, running: false }; }
+  const before = Date.now();
+  const ok = await restartServer();
+  return { ok, running: ok, port: serverPort, elapsedMs: Date.now() - before };
+});
+ipcMain.handle('app:relaunch', () => {
+  quitting = true;
+  app.relaunch();
+  app.exit(0);
+});
 
 // Native file picker for env/model archives. Electron 32+ dropped File.path,
 // so a renderer <input type=file> would hand us a bare File object; the setup
@@ -316,46 +411,59 @@ ipcMain.handle('media:exportBatch', async (_e, items: unknown) => {
 // One-time GPU inference env installation: extract .7z/.zip into
 // %LOCALAPPDATA%\CosyVoiceStudio\env-gpu using the bundled 7za.
 ipcMain.handle('backend:install', async (_e, archivePath: string, kind: 'gpu' | 'cpu') => {
+  if (installBusy) return { ok: false, message: '另一个安装任务正在进行，请稍候' };
   if (!archivePath || !fs.existsSync(archivePath)) return { ok: false, message: '找不到推理环境包文件' };
   if (kind !== 'gpu' && kind !== 'cpu') return { ok: false, message: '未知的环境类型' };
-  const sevenZip = path.resolve(process.resourcesPath, 'tools', '7za.exe');
-  const fallbackZip = path.resolve(__dirname, '..', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
-  const tool = fs.existsSync(sevenZip) ? sevenZip : fallbackZip;
-  if (!fs.existsSync(tool)) return { ok: false, message: '内置解压工具缺失' };
-  const base = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio');
-  const tmp = path.join(base, 'env-extract');
-  const dest = path.join(base, kind === 'gpu' ? 'env-gpu' : 'env-cpu');
-  fs.rmSync(tmp, { recursive: true, force: true });
-  fs.mkdirSync(tmp, { recursive: true });
-  const code = await new Promise<number>((resolve) => {
-    const p = spawn(tool, ['x', '-y', `-o${tmp}`, archivePath], { stdio: 'ignore' });
-    p.on('exit', (c) => resolve(c ?? 1));
-    p.on('error', () => resolve(1));
-  });
-  if (code !== 0) {
+  const sevenZip = sevenZipTool();
+  if (!sevenZip) return { ok: false, message: '内置解压工具缺失' };
+  installBusy = true;
+  try {
+    const base = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio');
+    const tmp = path.join(base, 'env-extract');
+    const dest = path.join(base, kind === 'gpu' ? 'env-gpu' : 'env-cpu');
     fs.rmSync(tmp, { recursive: true, force: true });
-    return { ok: false, message: `解压失败（exit ${code}）` };
-  }
-  // archive contains python/ + site-packages/ (optionally nested in one root dir)
-  let src = tmp;
-  const entries = fs.readdirSync(tmp);
-  if (entries.length === 1 && fs.statSync(path.join(tmp, entries[0])).isDirectory()) src = path.join(tmp, entries[0]);
-  if (!fs.existsSync(path.join(src, 'python', 'python.exe'))) {
+    fs.mkdirSync(tmp, { recursive: true });
+    const code = await extractArchive(archivePath, tmp, kind === 'gpu' ? 'env-gpu' : 'env-cpu');
+    if (code !== 0) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return { ok: false, message: `解压失败（exit ${code}）` };
+    }
+    sendInstallProgress(kind === 'gpu' ? 'env-gpu' : 'env-cpu', 100, 'finalize');
+    // archive contains python/ + site-packages/ (optionally nested in one root dir)
+    const src = collapseSingleRoot(tmp);
+    if (!fs.existsSync(path.join(src, 'python', 'python.exe'))) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return { ok: false, message: '推理环境包结构不正确（缺少 python/python.exe）' };
+    }
+    // replace atomically-ish: move the old env aside before renaming the new one
+    const old = path.join(base, `env-${kind}-old`);
+    fs.rmSync(old, { recursive: true, force: true });
+    if (fs.existsSync(dest)) {
+      try { fs.renameSync(dest, old); } catch { fs.rmSync(dest, { recursive: true, force: true }); }
+    }
+    try {
+      fs.renameSync(src, dest);
+    } catch (e) {
+      // cross-device fallback
+      fs.cpSync(src, dest, { recursive: true });
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    fs.rmSync(old, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
-    return { ok: false, message: '推理环境包结构不正确（缺少 python/python.exe）' };
+    fs.writeFileSync(path.join(dest, 'env-meta.json'), JSON.stringify({ env_version: EXPECTED_ENV_VERSION, kind, installed_at: Date.now() }));
+    return { ok: true, message: (kind === 'gpu' ? 'GPU' : 'CPU') + ' 推理环境安装完成', dir: dest };
+  } catch (e) {
+    console.error('[main] env install failed', e);
+    return { ok: false, message: `安装失败：${(e as Error).message}` };
+  } finally {
+    installBusy = false;
   }
-  fs.rmSync(dest, { recursive: true, force: true });
-  fs.renameSync(src, dest);
-  fs.writeFileSync(path.join(dest, 'env-meta.json'), JSON.stringify({ env_version: EXPECTED_ENV_VERSION, kind, installed_at: Date.now() }));
-  fs.rmSync(tmp, { recursive: true, force: true });
-  return { ok: true, message: (kind === 'gpu' ? 'GPU' : 'CPU') + ' 推理环境安装完成，请重启应用', dir: dest };
 });
 
 ipcMain.handle('backend:uninstall', (_e, kind: 'gpu' | 'cpu') => {
   const dir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', kind === 'gpu' ? 'env-gpu' : 'env-cpu');
   if (!fs.existsSync(dir)) return { ok: false, message: '该环境未安装' };
-  serverProc?.kill();
-  serverProc = null;
+  stopServer();
   fs.rmSync(dir, { recursive: true, force: true });
   return { ok: true, message: '已卸载，重启应用生效' };
 });
@@ -389,21 +497,77 @@ ipcMain.handle('backend:status', () => {
 });
 
 // pick + validate an external backend directory (user's own CosyVoice env)
-function extractArchive(archivePath: string, tmp: string): Promise<number> {
-  const sevenZip = path.resolve(process.resourcesPath, 'tools', '7za.exe');
-  const fallbackZip = path.resolve(__dirname, '..', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
-  const tool = fs.existsSync(sevenZip) ? sevenZip : fallbackZip;
-  if (!fs.existsSync(tool)) return Promise.resolve(1);
-  return new Promise<number>((resolve) => {
-    const p = spawn(tool, ['x', '-y', '-bsp1', `-o${tmp}`, archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
-    p.stdout?.on('data', (d) => {
-      const matches = String(d).match(/(\d{1,3})%/g);
-      if (matches && win && !win.isDestroyed()) {
-        const pct = parseInt(matches[matches.length - 1], 10);
-        if (Number.isFinite(pct)) win.webContents.send('install:progress', pct);
-      }
+// 7za with -bsp1 prints " 12%" progress to stdout (CR-separated). Forward it to
+// the renderer so the install overlay can show a real ring instead of guessing.
+type InstallKind = 'env-gpu' | 'env-cpu' | 'models';
+
+function sendInstallProgress(kind: InstallKind, percent: number, phase: 'extract' | 'finalize'): void {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('install:progress', { kind, percent: Math.max(0, Math.min(100, percent)), phase });
+  }
+}
+
+function sevenZipTool(): string | null {
+  const bundled = path.resolve(process.resourcesPath, 'tools', '7za.exe');
+  const fallback = path.resolve(__dirname, '..', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
+  const tool = fs.existsSync(bundled) ? bundled : fallback;
+  return fs.existsSync(tool) ? tool : null;
+}
+
+// 7za only prints its "NN%" meter when stdout is a console — piped it stays at
+// 0%, which is why the old bar never moved. Instead list the archive once to
+// learn how many entries it holds, then count the "- <path>" lines that
+// `x -bb1` streams for every extracted entry.
+function archiveEntryCount(tool: string, archivePath: string): Promise<number> {
+  return new Promise((resolve) => {
+    const p = spawn(tool, ['l', '-slt', archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    p.stdout?.on('data', (d) => { out += String(d); });
+    p.on('exit', () => {
+      const sep = out.indexOf('----------');
+      const body = sep >= 0 ? out.slice(sep) : '';
+      const n = (body.match(/^Path = /gm) || []).length;
+      resolve(n);
     });
-    p.on('exit', (c) => resolve(c ?? 1));
+    p.on('error', () => resolve(0));
+  });
+}
+
+async function extractArchive(archivePath: string, tmp: string, kind: InstallKind): Promise<number> {
+  const tool = sevenZipTool();
+  if (!tool) return 1;
+  const total = await archiveEntryCount(tool, archivePath);
+  return new Promise<number>((resolve) => {
+    const p = spawn(tool, ['x', '-y', '-bb1', `-o${tmp}`, archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let seen = 0;
+    let buf = '';
+    let lastSent = 0;
+    const onChunk = (chunk: Buffer) => {
+      buf += String(chunk);
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.startsWith('- ')) continue;
+        seen += 1;
+      }
+      if (total > 0) {
+        const now = Date.now();
+        if (now - lastSent > 120) {
+          lastSent = now;
+          const pct = Math.min(99, Math.round((seen / total) * 100));
+          sendInstallProgress(kind, pct, 'extract');
+        }
+      }
+    };
+    p.stdout?.on('data', onChunk);
+    p.stderr?.on('data', onChunk);
+    sendInstallProgress(kind, 0, 'extract');
+    p.on('exit', (c) => {
+      // flush a trailing line without a newline
+      if (buf.startsWith('- ')) seen += 1;
+      if (total > 0) sendInstallProgress(kind, Math.min(99, Math.round((seen / total) * 100)), 'extract');
+      resolve(c ?? 1);
+    });
     p.on('error', () => resolve(1));
   });
 }
@@ -417,51 +581,62 @@ function collapseSingleRoot(tmp: string): string {
 }
 
 ipcMain.handle('models:install', async (_e, archivePath: string) => {
+  if (installBusy) return { ok: false, message: '另一个安装任务正在进行，请稍候' };
   if (!archivePath || !fs.existsSync(archivePath)) return { ok: false, message: '找不到模型包文件' };
-  const base = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio');
-  const modelsRoot = path.join(base, 'models');
-  const tmp = path.join(base, 'models-extract');
-  fs.rmSync(tmp, { recursive: true, force: true });
-  fs.mkdirSync(tmp, { recursive: true });
-  const code = await extractArchive(archivePath, tmp);
-  if (code !== 0) {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    return { ok: false, message: `解压失败（exit ${code}）` };
-  }
-  const src = collapseSingleRoot(tmp);
-  // locate the dir holding cosyvoice3.yaml (up to 3 levels deep)
-  let modelDir: string | null = null;
-  const findYaml = (root: string, depth: number): string | null => {
-    if (fs.existsSync(path.join(root, 'cosyvoice3.yaml'))) return root;
-    if (depth >= 3) return null;
-    for (const e of fs.readdirSync(root)) {
-      const p = path.join(root, e);
-      if (fs.statSync(p).isDirectory()) {
-        const r = findYaml(p, depth + 1);
-        if (r) return r;
-      }
-    }
-    return null;
-  };
-  modelDir = findYaml(src, 0);
-  if (!modelDir) {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    return { ok: false, message: '模型包结构不正确（未找到 cosyvoice3.yaml）' };
-  }
-  const dest = path.join(modelsRoot, path.basename(modelDir));
-  fs.mkdirSync(modelsRoot, { recursive: true });
-  if (fs.existsSync(dest)) {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    return { ok: true, message: '模型已存在，无需重复安装', dir: dest };
-  }
+  installBusy = true;
   try {
-    fs.renameSync(modelDir, dest);
-  } catch {
-    // cross-device fallback: manual move
-    fs.cpSync(modelDir, dest, { recursive: true });
+    const base = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio');
+    const modelsRoot = path.join(base, 'models');
+    const tmp = path.join(base, 'models-extract');
     fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    const code = await extractArchive(archivePath, tmp, 'models');
+    if (code !== 0) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return { ok: false, message: `解压失败（exit ${code}）` };
+    }
+    sendInstallProgress('models', 100, 'finalize');
+    const src = collapseSingleRoot(tmp);
+    // locate the dir holding cosyvoice3.yaml (up to 3 levels deep)
+    let modelDir: string | null = null;
+    const findYaml = (root: string, depth: number): string | null => {
+      if (fs.existsSync(path.join(root, 'cosyvoice3.yaml'))) return root;
+      if (depth >= 3) return null;
+      for (const e of fs.readdirSync(root)) {
+        const p = path.join(root, e);
+        if (fs.statSync(p).isDirectory()) {
+          const r = findYaml(p, depth + 1);
+          if (r) return r;
+        }
+      }
+      return null;
+    };
+    modelDir = findYaml(src, 0);
+    if (!modelDir) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return { ok: false, message: '模型包结构不正确（未找到 cosyvoice3.yaml）' };
+    }
+    const dest = path.join(modelsRoot, path.basename(modelDir));
+    fs.mkdirSync(modelsRoot, { recursive: true });
+    if (fs.existsSync(dest)) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      return { ok: true, message: '模型已存在，无需重复安装', dir: dest, already: true };
+    }
+    try {
+      fs.renameSync(modelDir, dest);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    } catch {
+      // cross-device fallback: manual copy
+      fs.cpSync(modelDir, dest, { recursive: true });
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    return { ok: true, message: '模型安装完成', dir: dest };
+  } catch (e) {
+    console.error('[main] model install failed', e);
+    return { ok: false, message: `安装失败：${(e as Error).message}` };
+  } finally {
+    installBusy = false;
   }
-  return { ok: true, message: '模型安装完成，请重启应用', dir: dest };
 });
 
 ipcMain.handle('models:status', () => {
@@ -477,20 +652,97 @@ ipcMain.handle('models:status', () => {
   return { found: false, dir: '' };
 });
 
+// ---- tray ----
+function trayIconPath(): string {
+  const packaged = path.resolve(process.resourcesPath, 'tray.png');
+  if (fs.existsSync(packaged)) return packaged;
+  const dev = path.resolve(__dirname, '..', 'build', 'icon.png');
+  return fs.existsSync(dev) ? dev : packaged;
+}
+
+function rebuildTrayMenu(): void {
+  if (!tray) return;
+  const menu = Menu.buildFromTemplate([
+    {
+      label: '显示主窗口',
+      click: () => {
+        if (!win || win.isDestroyed()) createWindow();
+        win?.show();
+        win?.focus();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: serverAlive ? '推理服务：运行中' : '推理服务：已停止',
+      enabled: false,
+    },
+    {
+      label: '开始推理服务',
+      enabled: !serverAlive,
+      click: () => { void ensureServer(); },
+    },
+    {
+      label: '暂停推理服务',
+      enabled: serverAlive,
+      click: () => { stopServer(); },
+    },
+    { type: 'separator' },
+    {
+      label: '退出 CosyVoice Studio',
+      click: () => {
+        quitting = true;
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+  tray.setToolTip(serverAlive ? 'CosyVoice Studio · 推理服务运行中' : 'CosyVoice Studio · 服务已停止');
+}
+
+function createTray(): void {
+  if (tray) return;
+  try {
+    const img = nativeImage.createFromPath(trayIconPath());
+    if (img.isEmpty()) {
+      console.warn('[main] tray icon missing at', trayIconPath());
+      return;
+    }
+    tray = new Tray(img.resize({ width: 16, height: 16 }));
+    tray.on('click', () => {
+      if (!win || win.isDestroyed()) createWindow();
+      win?.show();
+      win?.focus();
+    });
+    tray.on('double-click', () => {
+      win?.show();
+      win?.focus();
+    });
+    rebuildTrayMenu();
+  } catch (e) {
+    console.error('[main] tray init failed', e);
+  }
+}
+
 app.whenReady().then(() => {
   createWindow();
+  createTray();
   void ensureServer().then((ok) => {
     if (!ok) console.error('[main] WARNING: backend not healthy, UI will show offline state');
   });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    win?.show();
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // Keep running in the tray; only an explicit quit tears the backend down.
+  if (!tray && process.platform !== 'darwin') app.quit();
 });
 
 app.on('before-quit', () => {
-  serverProc?.kill();
+  quitting = true;
+  tray?.destroy();
+  tray = null;
+  stopServer();
 });
