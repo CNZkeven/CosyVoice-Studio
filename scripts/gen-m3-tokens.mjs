@@ -44,8 +44,13 @@ if (mode === 'extra') {
   const seed = Number(process.argv[3] || 16738847);
   const Ctor = CTORS[process.argv[4] || 'content'];
   const want = process.argv[5] ? process.argv[5].split(',') : null;
-  const light = new Ctor(Hct.fromInt(seed), false, 0.0);
-  const dark = new Ctor(Hct.fromInt(seed), true, 0.0);
+  // --chroma=N rebuilds the seed at a lower saturation; the brand orange sits
+  // around chroma 80, which reads very loud across a whole UI.
+  const chromaFlag = process.argv.find((a) => a.startsWith('--chroma='));
+  const src = Hct.fromInt(seed);
+  const seedHct = chromaFlag ? Hct.from(src.hue, Number(chromaFlag.split('=')[1]), src.tone) : src;
+  const light = new Ctor(seedHct, false, 0.0);
+  const dark = new Ctor(seedHct, true, 0.0);
   const out = {};
   for (const [n, r] of Object.entries(MaterialDynamicColors)) {
     if (!r || typeof r.getHct !== 'function') continue;

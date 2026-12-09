@@ -3,56 +3,59 @@
    ---------------------------------------------------------------------
    Colour roles are NOT hand-picked: they are generated from the brand seed
    #FF7A1F with Google's own HCT solver (@material/material-color-utilities,
-   SchemeContent) and pasted in as hex. Regenerate with scripts/gen-m3.mjs.
+   SchemeContent) and pasted in as hex. Regenerate with
+   scripts/gen-m3-tokens.mjs.
+   The seed is rebuilt at chroma 48 instead of the brand orange's native ~80:
+   at full saturation every container colour was far too loud across the UI.
    Typography / shape / elevation / motion follow the M3 token scales.
    ===================================================================== */
 
 #app {
   /* ---------- M3 colour roles · light ---------- */
-  --md-primary: #A53C00;
+  --md-primary: #99461F;
   --md-on-primary: #FFFFFF;
-  --md-primary-container: #FF6A1F;
+  --md-primary-container: #E27E52;
   --md-on-primary-container: #5A1D00;
-  --md-secondary: #954826;
+  --md-secondary: #815340;
   --md-on-secondary: #FFFFFF;
-  --md-secondary-container: #FF9D74;
-  --md-on-secondary-container: #783211;
-  --md-tertiary: #6B5F00;
+  --md-secondary-container: #FDC1A9;
+  --md-on-secondary-container: #794D3A;
+  --md-tertiary: #636100;
   --md-on-tertiary: #FFFFFF;
-  --md-tertiary-container: #C1AC1F;
-  --md-on-tertiary-container: #494000;
+  --md-tertiary-container: #B2B03E;
+  --md-on-tertiary-container: #434200;
   --md-error: #BA1A1A;
   --md-on-error: #FFFFFF;
   --md-error-container: #FFDAD6;
   --md-on-error-container: #93000A;
 
   --md-surface: #FFF8F6;
-  --md-on-surface: #261813;
-  --md-on-surface-variant: #5A4138;
+  --md-on-surface: #221A16;
+  --md-on-surface-variant: #55433B;
   --md-surface-container-lowest: #FFFFFF;
   --md-surface-container-low: #FFF1EC;
-  --md-surface-container: #FFE9E2;
-  --md-surface-container-high: #FDE3D9;
-  --md-surface-container-highest: #F7DDD4;
-  --md-surface-dim: #EFD5CB;
+  --md-surface-container: #FCEAE4;
+  --md-surface-container-high: #F6E4DE;
+  --md-surface-container-highest: #F1DFD9;
+  --md-surface-dim: #E8D6D0;
   --md-surface-bright: #FFF8F6;
-  --md-surface-variant: #FFDBCE;
+  --md-surface-variant: #F8DDD3;
 
-  --md-outline: #8E7166;
-  --md-outline-variant: #E2BFB2;
-  --md-inverse-surface: #3D2D27;
+  --md-outline: #88726A;
+  --md-outline-variant: #DBC1B7;
+  --md-inverse-surface: #382E2A;
   --md-inverse-on-surface: #FFEDE7;
-  --md-inverse-primary: #FFB598;
+  --md-inverse-primary: #FFB597;
   --md-scrim: #000000;
 
   /* semantic accents (HCT-derived, outside the core role set) */
-  --md-success: #296B2A;
-  --md-success-container: #ACF4A2;
+  --md-success: #41673D;
+  --md-success-container: #C2EEB9;
   --md-on-success-container: #002203;
-  --md-warning: #825500;
+  --md-warning: #7F5610;
   --md-warning-container: #FFDDB2;
   --md-on-warning-container: #291800;
-  --md-info: #12629A;
+  --md-info: #3E6183;
   --md-info-container: #CFE5FF;
   --md-on-info-container: #001D34;
 
@@ -66,11 +69,11 @@
 
   /* ---------- elevation ---------- */
   --elev-0: none;
-  --elev-1: 0 1px 2px rgba(38, 24, 19, 0.16), 0 1px 3px 1px rgba(38, 24, 19, 0.08);
-  --elev-2: 0 1px 2px rgba(38, 24, 19, 0.18), 0 2px 6px 2px rgba(38, 24, 19, 0.09);
-  --elev-3: 0 1px 3px rgba(38, 24, 19, 0.2), 0 4px 8px 3px rgba(38, 24, 19, 0.1);
-  --elev-4: 0 2px 3px rgba(38, 24, 19, 0.2), 0 6px 10px 4px rgba(38, 24, 19, 0.11);
-  --elev-5: 0 4px 4px rgba(38, 24, 19, 0.2), 0 8px 12px 6px rgba(38, 24, 19, 0.12);
+  --elev-1: 0 1px 2px rgba(34, 26, 22, 0.16), 0 1px 3px 1px rgba(34, 26, 22, 0.08);
+  --elev-2: 0 1px 2px rgba(34, 26, 22, 0.18), 0 2px 6px 2px rgba(34, 26, 22, 0.09);
+  --elev-3: 0 1px 3px rgba(34, 26, 22, 0.2), 0 4px 8px 3px rgba(34, 26, 22, 0.1);
+  --elev-4: 0 2px 3px rgba(34, 26, 22, 0.2), 0 6px 10px 4px rgba(34, 26, 22, 0.11);
+  --elev-5: 0 4px 4px rgba(34, 26, 22, 0.2), 0 8px 12px 6px rgba(34, 26, 22, 0.12);
 
   /* ---------- state layers ---------- */
   --state-hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
@@ -118,49 +121,49 @@
 }
 
 #app[data-theme='dark'] {
-  --md-primary: #FFB598;
+  --md-primary: #FFB597;
   --md-on-primary: #591D00;
-  --md-primary-container: #FF6A1F;
+  --md-primary-container: #E27E52;
   --md-on-primary-container: #5A1D00;
-  --md-secondary: #FFB598;
-  --md-on-secondary: #591D00;
-  --md-secondary-container: #7A3413;
-  --md-on-secondary-container: #FFA17A;
-  --md-tertiary: #DEC83C;
-  --md-on-tertiary: #383000;
-  --md-tertiary-container: #C1AC1F;
-  --md-on-tertiary-container: #494000;
+  --md-secondary: #F4B9A2;
+  --md-on-secondary: #4B2717;
+  --md-secondary-container: #683F2D;
+  --md-on-secondary-container: #E5AB94;
+  --md-tertiary: #CECC57;
+  --md-on-tertiary: #333200;
+  --md-tertiary-container: #B2B03E;
+  --md-on-tertiary-container: #434200;
   --md-error: #FFB4AB;
   --md-on-error: #690005;
   --md-error-container: #93000A;
   --md-on-error-container: #FFDAD6;
 
-  --md-surface: #1D100B;
-  --md-on-surface: #F7DDD4;
-  --md-on-surface-variant: #E2BFB2;
-  --md-surface-container-lowest: #170B07;
-  --md-surface-container-low: #261813;
-  --md-surface-container: #2A1C17;
-  --md-surface-container-high: #362721;
-  --md-surface-container-highest: #41312B;
-  --md-surface-dim: #1D100B;
-  --md-surface-bright: #46362F;
-  --md-surface-variant: #5A4138;
+  --md-surface: #1A110E;
+  --md-on-surface: #F1DFD9;
+  --md-on-surface-variant: #DBC1B7;
+  --md-surface-container-lowest: #140C09;
+  --md-surface-container-low: #221A16;
+  --md-surface-container: #271E1A;
+  --md-surface-container-high: #322824;
+  --md-surface-container-highest: #3D322E;
+  --md-surface-dim: #1A110E;
+  --md-surface-bright: #423733;
+  --md-surface-variant: #55433B;
 
-  --md-outline: #A98A7E;
-  --md-outline-variant: #5A4138;
-  --md-inverse-surface: #F7DDD4;
-  --md-inverse-on-surface: #3D2D27;
-  --md-inverse-primary: #A53C00;
+  --md-outline: #A38C83;
+  --md-outline-variant: #55433B;
+  --md-inverse-surface: #F1DFD9;
+  --md-inverse-on-surface: #382E2A;
+  --md-inverse-primary: #99461F;
 
-  --md-success: #91D888;
-  --md-success-container: #0B5314;
-  --md-on-success-container: #ACF4A2;
-  --md-warning: #FFB94E;
+  --md-success: #A7D29E;
+  --md-success-container: #2A4F27;
+  --md-on-success-container: #C2EEB9;
+  --md-warning: #F4BD6E;
   --md-warning-container: #624000;
   --md-on-warning-container: #FFDDB2;
-  --md-info: #99CBFF;
-  --md-info-container: #004A78;
+  --md-info: #A6CAF1;
+  --md-info-container: #25496A;
   --md-on-info-container: #CFE5FF;
 
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.42), 0 1px 3px 1px rgba(0, 0, 0, 0.26);
@@ -378,8 +381,24 @@
   transition: transform var(--dur-medium) var(--ease-standard), box-shadow var(--dur-medium) var(--ease-standard);
 }
 .cs-banner:hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
-.cs-bn1 { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.cs-bn2 { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+/* A full-bleed container colour across a 300x148 block reads far too loud, so the
+   surface is a light tint and the saturated colour is kept for the icon tile only. */
+.cs-bn1 {
+  background: color-mix(in srgb, var(--md-primary-container) 24%, var(--md-surface-container-lowest));
+  color: var(--md-on-surface);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 16%, transparent);
+}
+.cs-bn2 {
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+  border: 1px solid var(--md-outline-variant);
+}
+.cs-bn1 .cs-bn-icon { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.cs-bn2 .cs-bn-icon { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+/* on a near-black surface the same 24% tint reads much hotter, so pull it back */
+#app[data-theme='dark'] .cs-bn1 {
+  background: color-mix(in srgb, var(--md-primary-container) 16%, var(--md-surface-container-low));
+}
 .cs-bn-icon {
   width: 56px; height: 56px; border-radius: var(--shape-lg); flex: none; display: grid; place-items: center;
   background: color-mix(in srgb, currentColor 14%, transparent);
@@ -387,9 +406,9 @@
 .cs-bn-icon svg { width: 26px; height: 26px; }
 .cs-bn-txt { position: relative; z-index: 2; min-width: 0; }
 .cs-bn-txt b { display: block; font-size: 22px; line-height: 28px; font-weight: 500; margin-bottom: 4px; }
-.cs-bn-txt span { font-size: 14px; line-height: 20px; opacity: 0.86; display: block; }
+.cs-bn-txt span { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); display: block; }
 .cs-bn-art { position: absolute; inset: 0; pointer-events: none; }
-.cs-bn-art i { position: absolute; border-radius: 50%; background: color-mix(in srgb, currentColor 10%, transparent); }
+.cs-bn-art i { position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--md-primary) 9%, transparent); }
 .cs-bn-art i:nth-child(1) { width: 180px; height: 180px; right: -50px; top: -70px; }
 .cs-bn-art i:nth-child(2) { width: 96px; height: 96px; right: 44px; bottom: -44px; }
 
