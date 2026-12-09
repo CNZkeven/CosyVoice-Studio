@@ -185,9 +185,31 @@ export async function cloneVoice(file: File, promptText: string, name: string, t
   return r.json();
 }
 
-export async function deleteVoice(id: string): Promise<void> {
+/** Remove a voice. Clones are deleted, presets are hidden (files stay on disk). */
+export async function deleteVoice(id: string): Promise<{ hidden: boolean }> {
   const r = await fetch(`${base}/api/voices/${id}`, { method: 'DELETE', headers: authHeaders() });
   if (!r.ok) throw new Error('delete failed');
+  const j = await r.json().catch(() => ({}));
+  return { hidden: !!j?.hidden };
+}
+
+/** Presets the user removed that can still be restored. */
+export async function getHiddenVoices(): Promise<string[]> {
+  const r = await fetch(`${base}/api/voices/hidden`, { headers: authHeaders() });
+  if (!r.ok) throw new Error('hidden voices failed');
+  const j = await r.json();
+  return Array.isArray(j?.ids) ? j.ids.filter((x: unknown) => typeof x === 'string') : [];
+}
+
+export async function restoreVoices(ids?: string[]): Promise<number> {
+  const r = await fetch(`${base}/api/voices/hidden/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(ids ? { ids } : {}),
+  });
+  if (!r.ok) throw new Error('restore failed');
+  const j = await r.json().catch(() => ({}));
+  return typeof j?.restored === 'number' ? j.restored : 0;
 }
 
 export async function favoriteVoice(id: string, fav: boolean): Promise<void> {
@@ -234,7 +256,14 @@ export function streamTts(
 ): { promise: Promise<void>; cancel(): void } {
   const tokenQ = apiKey ? `?token=${encodeURIComponent(apiKey)}` : '';
   const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/api/ws${tokenQ}`);
+  // PCM frames must not go through an async Blob→ArrayBuffer hop: the server
+  // sends 'done' right after the last frame, and a promise that has not settled
+  // yet means the caller builds its WAV from "no chunks" — that is how history
+  // entries ended up as 44-byte headers with nothing to play.
+  ws.binaryType = 'arraybuffer';
   let cancelled = false;
+  // chunks still run through one ordered queue so they always land before done
+  let queue: Promise<void> = Promise.resolve();
   const promise = new Promise<void>((resolve) => {
     ws.onopen = () => ws.send(JSON.stringify({ type: 'tts', ...req }));
     ws.onmessage = (ev) => {
@@ -243,19 +272,29 @@ export function streamTts(
         const msg = JSON.parse(ev.data);
         if (msg.type === 'start') h.onStart(msg.sample_rate);
         else if (msg.type === 'done') {
-          h.onDone({
-            first_ms: msg.first_ms ?? 0,
-            total_ms: msg.total_ms ?? 0,
-            duration: msg.duration ?? 0,
-            rtf: msg.rtf ?? null,
+          queue.then(() => {
+            if (cancelled) return;
+            h.onDone({
+              first_ms: msg.first_ms ?? 0,
+              total_ms: msg.total_ms ?? 0,
+              duration: msg.duration ?? 0,
+              rtf: msg.rtf ?? null,
+            });
+            ws.close();
+            resolve();
           });
-          ws.close();
-          resolve();
         } else if (msg.type === 'error') { h.onError(msg.message); ws.close(); resolve(); }
       } else {
-        ev.data.arrayBuffer().then((buf: ArrayBuffer) => {
-          if (!cancelled) h.onChunk(new Int16Array(buf));
-        });
+        const data = ev.data as unknown;
+        queue = queue.then(async () => {
+          if (cancelled) return;
+          const buf = data instanceof ArrayBuffer
+            ? data
+            : await (data as Blob).arrayBuffer();
+          // a truncated odd byte would make Int16Array throw and lose the frame
+          const even = buf.byteLength % 2 ? buf.slice(0, buf.byteLength - 1) : buf;
+          if (even.byteLength) h.onChunk(new Int16Array(even));
+        }).catch(() => { /* one bad frame must not kill the run */ });
       }
     };
     ws.onerror = () => { if (!cancelled) { h.onError('连接后端失败'); resolve(); } };

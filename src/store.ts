@@ -106,6 +106,8 @@ interface StudioState {
   deviceSaving: boolean;
   sysInfo: SystemInfo | null;
   voices: Voice[];
+  /** preset ids removed from the library — restorable, the files stay on disk */
+  hiddenVoices: string[];
   currentVoiceId: string;
   search: string;
 
@@ -176,6 +178,10 @@ interface StudioState {
   /** Cheap health-only poll (used while the model warms up). */
   refreshHealth(): Promise<void>;
   refreshVoices(): Promise<void>;
+  /** Remove a voice (clones are deleted, presets are hidden). */
+  deleteVoice(id: string): Promise<boolean>;
+  /** Bring removed presets back; no ids restores all of them. */
+  restorePresets(ids?: string[]): Promise<number>;
   switchModel(id: string): Promise<void>;
   setKeepMode(mode: KeepMode): Promise<void>;
   setDevicePref(pref: DevicePref): Promise<void>;
@@ -223,10 +229,25 @@ async function loadHistoryBlob(id: string): Promise<Blob | undefined> {
   return idbGet(id);
 }
 
+// A WAV that is only its 44-byte RIFF header carries no samples, so the audio
+// element will refuse it. 0.3.x wrote such clips when the PCM frames were still
+// in flight at 'done' time; nothing can be recovered, so say what happened
+// instead of blaming the sound card.
+const HEADER_ONLY = 44;
+const EMPTY_CLIP_HINT = '这段音频是空文件（旧版本写入缺陷），请用同样的内容重新合成一次';
+
+function isHeaderOnly(blob: Blob | undefined): boolean {
+  return !!blob && blob.size <= HEADER_ONLY;
+}
+
 async function playHistoryTrack(id: string): Promise<void> {
   const blob = await loadHistoryBlob(id);
   if (!blob) {
     useStudio.setState({ histId: id, histPlaying: false, histError: '音频文件已丢失（可能已被清理）' });
+    return;
+  }
+  if (isHeaderOnly(blob)) {
+    useStudio.setState({ histId: id, histPlaying: false, histProgress: 0, histError: EMPTY_CLIP_HINT });
     return;
   }
   histAudio.pause();
@@ -391,6 +412,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   deviceSaving: false,
   sysInfo: null,
   voices: [],
+  hiddenVoices: [],
   currentVoiceId: '',
   search: '',
 
@@ -488,6 +510,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     const h = get().history.find((x) => x.id === id);
     const blob = await loadHistoryBlob(id);
     if (!blob) { set({ histError: '音频文件已丢失（可能已被清理）' }); return; }
+    if (isHeaderOnly(blob)) { set({ histError: EMPTY_CLIP_HINT }); return; }
     triggerDownload(blob, `cosyvoice_${h?.voiceId || 'voice'}_${id.replace(/^h_/, '')}.wav`);
   },
   exportHistory: async (ids) => {
@@ -503,7 +526,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     let missing = 0;
     for (const id of ids) {
       const blob = await loadHistoryBlob(id);
-      if (!blob) { missing += 1; continue; }
+      if (!blob || isHeaderOnly(blob)) { missing += 1; continue; }
       items.push({ id, name: nameOf(id), data: new Uint8Array(await blob.arrayBuffer()) });
     }
     if (items.length === 0) return { ok: 0, failed: missing, canceled: false };
@@ -613,6 +636,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       },
       onDone: (metrics) => {
         lastBlob = buildWavBlob(pcmChunks);
+        // no samples means there is nothing to replay: do not leave a dead
+        // entry in the history that can only fail later
+        if (lastBlob.size <= HEADER_ONLY) {
+          set({ status: 'idle', timeLabel: '后端没有返回音频数据，本次未记录' });
+          return;
+        }
         // one id for both IndexedDB key and history entry, otherwise the
         // two Date.now() calls can differ and replay after restart breaks
         const historyId = `h_${Date.now()}`;
@@ -704,6 +733,8 @@ export const useStudio = create<StudioState>((set, get) => ({
       await api.initBase();
       const health = await api.getHealth();
       const voices = await api.getVoices();
+      let hidden: string[] = [];
+      try { hidden = await api.getHiddenVoices(); } catch { /* older server */ }
       let models: ModelEntry[] = [];
       try { models = (await api.getModels()).models; } catch { /* older server */ }
       let settings: Awaited<ReturnType<typeof api.getSettings>> | null = null;
@@ -730,6 +761,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         serverHint: '',
         health,
         voices,
+        hiddenVoices: hidden,
         models,
         keepMode: settings?.keep_mode ?? 'always',
         resident: settings?.resident ?? 'cuda',
@@ -737,7 +769,9 @@ export const useStudio = create<StudioState>((set, get) => ({
         activeDevice: settings?.active_device ?? 'cpu',
         devices: settings?.devices ?? [],
         serviceConfig: service,
-        currentVoiceId: get().currentVoiceId || voices[0]?.id || '',
+        currentVoiceId: voices.some((v) => v.id === get().currentVoiceId)
+          ? get().currentVoiceId
+          : (voices[0]?.id || ''),
       });
       if (Object.keys(mirror).length) set(mirror);
     } catch {
@@ -746,8 +780,36 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
   refreshVoices: async () => {
     try {
-      set({ voices: await api.getVoices() });
+      const voices = await api.getVoices();
+      let hidden = get().hiddenVoices;
+      try { hidden = await api.getHiddenVoices(); } catch { /* older server */ }
+      // the selected voice may be gone now: fall forward instead of keeping a
+      // ghost selection that would make the next synthesis fail
+      const current = get().currentVoiceId;
+      set({
+        voices,
+        hiddenVoices: hidden,
+        currentVoiceId: voices.some((v) => v.id === current) ? current : (voices[0]?.id || ''),
+      });
     } catch { /* offline */ }
+  },
+  deleteVoice: async (id) => {
+    try {
+      await api.deleteVoice(id);
+      await get().refreshVoices();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  restorePresets: async (ids) => {
+    try {
+      const n = await api.restoreVoices(ids);
+      await get().refreshVoices();
+      return n;
+    } catch {
+      return 0;
+    }
   },
   refreshHealth: async () => {
     try {

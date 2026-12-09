@@ -1,4 +1,4 @@
-import { AudioWaveform, Mic, Search, X, Sparkles } from 'lucide-react';
+import { AudioWaveform, Mic, Search, X, Sparkles, Undo2 } from 'lucide-react';
 import { useStudio } from '../store';
 import { CAT_LABELS } from '../types';
 import { VoiceCard } from './VoiceCard';
@@ -13,7 +13,7 @@ import { HelpTip } from './HelpTip';
  *    the rest of the voices, not in a 248px rail nobody scrolls.
  */
 export function VoiceSquare() {
-  const { voices, search, setSearch, setView } = useStudio();
+  const { voices, hiddenVoices, restorePresets, search, setSearch, setView } = useStudio();
   const q = search.trim().toLowerCase();
   const filtered = q
     ? voices.filter((v) => v.name.toLowerCase().includes(q) || v.tags.join(' ').toLowerCase().includes(q))
@@ -51,7 +51,18 @@ export function VoiceSquare() {
       <div className="cs-sec">
         <div className="cs-sec-head">
           <h2>音色库</h2>
-          <span>{filtered.length} 个音色</span>
+          <div className="cs-sec-tail">
+            <span>{filtered.length} 个音色</span>
+            {hiddenVoices.length > 0 && (
+              <button
+                className="cs-more"
+                onClick={() => void restorePresets()}
+                title="移除的预设音色文件还在，点一下就能全部放回列表"
+              >
+                <Undo2 size={16} />恢复已移除的预设 · {hiddenVoices.length}
+              </button>
+            )}
+          </div>
         </div>
         <div className="cs-searchbar">
           <Search size={20} />

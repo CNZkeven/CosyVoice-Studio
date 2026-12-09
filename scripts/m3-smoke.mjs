@@ -146,6 +146,44 @@ shots.push(await shot('30-m3-square.png'));
 const selBadge = await evaluate(`document.querySelector('.cs-card.sel .cv-badge')?.textContent || ''`);
 if (!/使用中/.test(selBadge)) problems.push('selected voice badge missing: ' + selBadge);
 
+// every card carries a remove button, and a preset asks to be *hidden* (its
+// files ship with the installer) rather than deleted outright
+const delCount = await evaluate(`(() => {
+  const cards = document.querySelectorAll('.cs-card').length;
+  const btns = document.querySelectorAll('.cv-del');
+  if (btns.length) btns[0].click();
+  return { cards, btns: btns.length };
+})()`);
+await sleep(250);
+const del = await evaluate(`(() => {
+  const q = (s) => document.querySelector(s);
+  return {
+    title: q('.dialog-title')?.textContent || '',
+    msg: q('.dialog-msg')?.textContent || '',
+    confirm: q('.dialog-actions .cs-primary')?.textContent || '',
+  };
+})()`);
+if (delCount.btns !== delCount.cards) problems.push('voice cards without a remove button: ' + delCount.btns + '/' + delCount.cards);
+if (!/移除|删除/.test(del.title)) problems.push('remove button did not ask for confirmation: ' + JSON.stringify(del.title));
+if (!/预设音色/.test(del.msg)) problems.push('preset removal does not explain that files are kept: ' + JSON.stringify(del.msg));
+if (del.confirm.trim() !== '移除') problems.push('preset removal is not labelled 移除: ' + JSON.stringify(del.confirm));
+await evaluate(`(() => { document.querySelector('.dialog-actions .cs-text')?.click(); return null; })()`);
+await sleep(300);
+if (await evaluate(`!!document.querySelector('.dialog-card')`)) problems.push('remove dialog did not close on cancel');
+
+// removed presets leave a restore door on the library header
+await evaluate(`(() => { window.__cosy.setState({ hiddenVoices: ['zz-preset'] }); return null; })()`);
+await sleep(250);
+const restore = await evaluate(`(() => {
+  const btn = [...document.querySelectorAll('.cs-sec-head .cs-more')].find((b) => /恢复已移除的预设/.test(b.textContent));
+  const text = btn ? btn.textContent.trim() : '';
+  window.__cosy.setState({ hiddenVoices: [] });
+  return { text };
+})()`);
+await sleep(200);
+if (!restore.text) problems.push('no way to restore hidden presets from the library header');
+else if (!/1/.test(restore.text)) problems.push('restore affordance does not show how many are hidden: ' + restore.text);
+
 // the composer is a destination of its own, but the dock can now finish the job
 const dockType = await evaluate(`(() => {
   const f = document.querySelector('.cs-input-field');

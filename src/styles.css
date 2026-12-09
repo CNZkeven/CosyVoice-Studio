@@ -399,6 +399,7 @@
 .cs-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .cs-sec-head h2 { font-size: 22px; line-height: 28px; font-weight: 500; }
 .cs-sec-head span { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); font-weight: 600; letter-spacing: 0.5px; }
+.cs-sec-tail { display: flex; align-items: center; gap: 10px; }
 .cs-more {
   display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: var(--shape-full);
   font-size: 14px; line-height: 20px; font-weight: 600; color: var(--md-primary);
@@ -510,6 +511,15 @@
 .cs-heart svg { width: 16px; height: 16px; }
 .cs-heart.on { color: var(--md-error); }
 .cs-heart.on svg { fill: currentColor; }
+.cv-del {
+  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: var(--shape-full);
+  display: grid; place-items: center; color: var(--md-on-surface); background: var(--chipbg);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border: 0; cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-short) var(--ease-standard), background var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard);
+}
+.cs-card:hover .cv-del, .cv-del:focus-visible { opacity: 1; }
+.cv-del:hover { background: var(--md-error-container); color: var(--md-on-error-container); }
 .cs-card-meta { padding: 12px 6px 0; }
 .cs-card-meta b {
   display: block; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0.15px;
