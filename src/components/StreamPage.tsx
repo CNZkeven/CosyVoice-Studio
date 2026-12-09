@@ -449,18 +449,18 @@ export function StreamPage() {
 
   return (
     <div className="st-wrap">
-      <h1 className="cs-h1">流式合成服务</h1>
-      <p className="st-page-sub">本应用即 TTS 服务端：本机其他应用、局域网设备或公网客户端都可以通过下面的接口调用。先在「本地试跑」里试一句，再把接口交给别的程序。</p>
+      <h1 className="cs-h1">语音合成服务</h1>
+      <p className="st-page-sub">本应用就是一个 TTS 服务端。合成采用「流式输出」：文字一进来就开始出声，不必等整段生成完，所以第一句很快就听得到。本机其他程序、局域网设备或公网客户端都能调用下面的接口——先在「本地试跑」里试一句，再把接口交给别的程序。</p>
 
       <div className={`st-master ${serviceEnabled ? 'running' : 'stopped'}`}>
         <span className={`st-master-dot ${serviceEnabled ? 'ok' : 'off'}`} />
         <div className="st-master-txt">
-          <b>对外合成服务</b>
+          <b>对外合成接口</b>
           <span>{serviceEnabled
-            ? (serverOnline ? '运行中 · 正在接受本机与外部请求' : '已启用 · 等待后端连接…')
-            : '已停用 · 所有合成请求都会被拒绝'}</span>
+            ? (serverOnline ? '开放中 · 本机与外部设备都可以调用' : '已开放 · 等待后端连接…')
+            : '已关闭外部访问 · 本应用自己的合成不受影响'}</span>
         </div>
-        <Switch on={serviceEnabled} disabled={saving} onChange={(v) => void patch({ tts_enabled: v })} label="对外合成服务" />
+        <Switch on={serviceEnabled} disabled={saving} onChange={(v) => void patch({ tts_enabled: v })} label="对外合成接口" />
       </div>
 
       <div className="st-flow" ref={flowRef} style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}>

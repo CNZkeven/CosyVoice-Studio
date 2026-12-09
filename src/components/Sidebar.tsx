@@ -3,7 +3,7 @@ import { useStudio } from '../store';
 
 const NAV = [
   { id: 'square', label: '声音广场', icon: Compass },
-  { id: 'stream', label: '流式合成', icon: AudioLines },
+  { id: 'stream', label: '合成服务', icon: AudioLines },
   { id: 'clone', label: '克隆工作台', icon: Mic },
   { id: 'history', label: '合成历史', icon: History },
 ] as const;

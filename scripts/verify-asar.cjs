@@ -96,6 +96,11 @@ if (fs.existsSync(packedServer)) {
   // the weights land and the UI sits on "启动中" for the whole model load
   if (!serverSrc.includes('def warm_model')) problems.push('packaged backend lacks background model warm-up');
   if (!serverSrc.includes("'warmup': warmup['state']")) problems.push('packaged backend /api/health lacks warm-up state');
+  // 0.3.17: the service switch must only gate *external* callers. The desktop app
+  // talks to the same server over loopback and has to keep synthesising.
+  if (!serverSrc.includes('def is_local_ip')) problems.push('packaged backend lacks loopback/external split');
+  if (!serverSrc.includes("not service_cfg['tts_enabled'] and not is_local_ip"))
+    problems.push('service switch is not scoped to external callers');
 } else {
   problems.push('resources/backend/server/app.py missing');
 }
