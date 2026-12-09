@@ -43,19 +43,29 @@ export interface InstallProgress {
   phase: 'extract' | 'finalize';
 }
 
+export type ServerPhase = 'starting' | 'ready' | 'stopped' | 'error';
+
 export interface ServerState {
   running: boolean;
   pid: number | null;
   port: number;
+  /** Main-process boot state machine — `starting` means python is still warming. */
+  phase: ServerPhase;
+  /** Epoch ms when the current attempt started, so the UI can count seconds. */
+  startedAt: number | null;
+  /** Human hint parsed from python output ("正在加载模型权重…"). */
+  hint: string;
+  attempt: number;
+  elapsedMs: number;
 }
 
 export interface WindowStudio {
   serverUrl(): Promise<string>;
   server: {
     state(): Promise<ServerState>;
-    start(): Promise<{ ok: boolean; running: boolean; port: number }>;
+    start(): Promise<ServerState & { ok: boolean }>;
     stop(): Promise<{ ok: boolean; running: boolean }>;
-    restart(opts?: { stopOnly?: boolean }): Promise<{ ok: boolean; running: boolean; port: number; elapsedMs?: number }>;
+    restart(opts?: { stopOnly?: boolean }): Promise<ServerState & { ok: boolean; elapsedMs?: number }>;
     onState(cb: (s: ServerState) => void): void;
   };
   app: {
@@ -75,11 +85,12 @@ export interface WindowStudio {
     pickArchive(title: string): Promise<{ picked: boolean; path?: string }>;
     onInstallProgress(cb: (p: InstallProgress) => void): void;
     diagnostics(): Promise<{
-      running: boolean; port: number; lastError: string; logPath: string;
+      running: boolean; port: number; lastError: string; logPath: string; logPrev: string;
+      phase: ServerPhase; startedAt: number | null; hint: string;
       python: string; pythonExists: boolean; codeDir: string;
       envKind: 'gpu' | 'cpu' | 'none'; envPath: string;
     }>;
-    openLog(): Promise<{ ok: boolean; message: string }>;
+    openLog(which?: 'prev'): Promise<{ ok: boolean; message: string }>;
   };
   models: {
     install(archivePath: string): Promise<{ ok: boolean; message: string; dir?: string }>;

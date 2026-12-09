@@ -12,7 +12,7 @@ function modelShortLabel(id: string): string {
 
 export function TitleBar() {
   const {
-    theme, toggleTheme, health, serverOnline, search, setSearch,
+    theme, toggleTheme, health, serverOnline, serverPhase, search, setSearch,
     models, modelSwitching, modelError, switchModel,
     devices, activeDevice,
   } = useStudio();
@@ -91,9 +91,9 @@ export function TitleBar() {
           )}
         </div>
 
-        <span className="cs-gpu">
-          <span className={`cs-dot ${serverOnline ? 'cs-dot-ok' : 'cs-dot-bad'}`} />
-          {serverOnline ? deviceText : '后端离线'}
+        <span className={`cs-gpu ${!serverOnline && serverPhase === 'starting' ? 'booting' : ''}`}>
+          <span className={`cs-dot ${serverOnline ? 'cs-dot-ok' : serverPhase === 'starting' ? 'cs-dot-warn' : 'cs-dot-bad'}`} />
+          {serverOnline ? deviceText : serverPhase === 'starting' ? '后端启动中…' : '后端离线'}
         </span>
         <div className="cs-winbtns">
           <button className="cs-winbtn" onClick={() => window.studio?.win.minimize()} aria-label="最小化"><Minus size={14} /></button>

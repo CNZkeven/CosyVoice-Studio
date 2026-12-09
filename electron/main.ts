@@ -17,6 +17,23 @@ let backendLogFile = '';
 // guarded so a double-click on "安装" cannot run two extractors at once
 let installBusy = false;
 
+// ---- backend boot state machine -------------------------------------------
+// `starting` is the important one: python imports torch + loads the model for
+// 15–60 s before it answers /api/health. The UI used to paint that window as a
+// red "后端离线", which reads as "it never started". Every state change is now
+// broadcast so the renderer can show a boot ring with a live hint instead.
+type ServerPhase = 'starting' | 'ready' | 'stopped' | 'error';
+let serverPhase: ServerPhase = 'stopped';
+let startStartedAt: number | null = null;
+let startHint = '';
+let startAttempt = 0;
+let lastStartElapsedMs = 0;
+// one shared promise = one python process, no matter how many callers ask
+let startPromise: Promise<boolean> | null = null;
+let stopping = false;
+// bumped on every spawn; a slow attempt that lost its race must not repaint the UI
+let bootGen = 0;
+
 // supported layouts for a custom full-backend dir: backend-stage style
 // (root/python/python.exe + root/site-packages) or cosyvoice-checkout style
 // (root/.venv/Scripts/python.exe), both with server/app.py
@@ -121,41 +138,67 @@ function healthCheck(timeoutMs: number): Promise<boolean> {
   });
 }
 
-async function ensureServer(): Promise<boolean> {
+// Public entry point. Callers join the running attempt instead of spawning a
+// twin python or (worse) reporting "failed" while the model is still loading.
+function ensureServer(): Promise<boolean> {
+  if (startPromise) return startPromise;
+  const run = bootServer();
+  const p: Promise<boolean> = run.finally(() => {
+    // identity check: a restart may have detached us and started a newer boot
+    if (startPromise === p) startPromise = null;
+  });
+  startPromise = p;
+  return p;
+}
+
+async function bootServer(): Promise<boolean> {
   serverPort = readConfiguredPort();
   if (serverProc) {
-    // a spawn is already in flight — never start a second python process
+    // python is alive but a previous attempt already gave up waiting; never
+    // start a second process on top of it
     const ok = await healthCheck(10_000);
     serverAlive = ok;
+    if (ok) setPhase('ready', '');
+    else setPhase('starting', '推理进程仍在运行，但还没响应健康检查…');
     return ok;
   }
   if (await healthCheck(2500)) {
     console.log('[main] server already running, reusing');
     serverAlive = true;
-    broadcastServerState();
+    setPhase('ready', '');
     return true;
   }
   const backend = resolveBackend();
   if (!backend) {
     console.error('[main] no backend code/env found');
+    lastBackendError = '未检测到推理环境，请到设置页安装环境包';
     serverAlive = false;
-    broadcastServerState();
+    setPhase('error', lastBackendError);
     return false;
   }
   const py = backend.python;
   if (!fs.existsSync(py)) {
     console.error('[main] python not found:', py);
+    lastBackendError = `推理环境的 Python 缺失：${py}`;
     serverAlive = false;
-    broadcastServerState();
+    setPhase('error', lastBackendError);
     return false;
   }
   const envPath = path.dirname(py);
   // Keep a real log. When the backend dies during import there is no window to
   // show it in, and "后端离线" with no reason is impossible to support.
+  // The previous session is rotated to .prev instead of being truncated: a
+  // failed launch writes its own log, and the restart that follows used to
+  // erase exactly the evidence we need.
   backendLogFile = path.join(userDir(), 'backend.log');
   let logFd: number | null = null;
   try {
     fs.mkdirSync(path.dirname(backendLogFile), { recursive: true });
+    try {
+      if (fs.existsSync(backendLogFile) && fs.statSync(backendLogFile).size > 0) {
+        fs.renameSync(backendLogFile, backendLogFile + '.prev');
+      }
+    } catch { /* a locked previous log must not block the boot */ }
     fs.writeFileSync(backendLogFile, '');
     logFd = fs.openSync(backendLogFile, 'a');
     fs.writeSync(logFd, `=== ${new Date().toISOString()} port=${serverPort} env=${backend.kind}\n`);
@@ -174,9 +217,16 @@ async function ensureServer(): Promise<boolean> {
     }
     if (prefix === '[py:err]') process.stderr.write(text);
     else process.stdout.write(text);
+    noteBackendOutput(text);
   };
   lastBackendError = '';
-  serverProc = spawn(py, ['server/app.py'], {
+  stopping = false;
+  bootGen += 1;
+  const gen = bootGen;
+  startAttempt += 1;
+  startStartedAt = Date.now();
+  setPhase('starting', '正在初始化推理运行时…');
+  const proc = spawn(py, ['server/app.py'], {
     cwd: backend.code,
     env: {
       ...process.env,
@@ -191,34 +241,76 @@ async function ensureServer(): Promise<boolean> {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  serverProc.stdout?.on('data', (d) => writeLog('[py:out]', d));
-  serverProc.stderr?.on('data', (d) => writeLog('[py:err]', d));
-  serverProc.on('error', (err) => {
+  serverProc = proc;
+  proc.stdout?.on('data', (d) => writeLog('[py:out]', d));
+  proc.stderr?.on('data', (d) => writeLog('[py:err]', d));
+  proc.on('error', (err) => {
     lastBackendError = `无法启动推理进程：${err.message}`;
     writeLog('[py:err]', Buffer.from(`spawn failed: ${err.message}\n`));
   });
-  serverProc.on('exit', (code) => {
+  proc.on('exit', (code) => {
     console.log('[main] server exited with', code);
-    if (code !== 0) {
+    // stopServer() detaches the process before killing it, so a detached child
+    // here means the user asked for it; anything else is a real crash.
+    const intentional = stopping || quitting || serverProc !== proc;
+    if (!intentional && code !== 0) {
       const reason = lastErrorLine(stderrTail);
       if (reason) lastBackendError = reason;
     }
     try { if (logFd !== null) fs.closeSync(logFd); } catch { /* already closed */ }
     logFd = null;
-    serverProc = null;
+    if (serverProc === proc) serverProc = null;
+    if (gen !== bootGen) return; // stale attempt, a newer boot owns the UI state
     serverAlive = false;
-    broadcastServerState();
-    rebuildTrayMenu();
+    if (intentional) setPhase('stopped', '');
+    else setPhase('error', lastBackendError || `推理进程已退出（代码 ${code}）`);
   });
-  broadcastServerState();
   const ok = await healthCheck(180_000);
-  if (!ok && !lastBackendError) {
-    lastBackendError = lastErrorLine(stderrTail) || '推理服务启动超时（180 秒内未响应 /api/health）';
+  if (gen !== bootGen) {
+    // a newer attempt took over while we were waiting — do not touch the state
+    return ok;
   }
-  serverAlive = ok;
-  broadcastServerState();
-  rebuildTrayMenu();
+  if (stopping) {
+    // stopped (or restarted) while we were waiting — this attempt is void
+    serverAlive = false;
+    return false;
+  }
+  if (ok) {
+    lastStartElapsedMs = startStartedAt ? Date.now() - startStartedAt : 0;
+    serverAlive = true;
+    setPhase('ready', '');
+  } else {
+    if (!lastBackendError) {
+      lastBackendError = lastErrorLine(stderrTail) || '推理服务启动超时（180 秒内未响应 /api/health）';
+    }
+    serverAlive = false;
+    // python may still be alive and merely slow — say so instead of "failed"
+    setPhase(serverProc ? 'starting' : 'error', serverProc ? '仍在加载，稍后会自动重连…' : lastBackendError);
+  }
   return ok;
+}
+
+// Hints derived from the python output, so the boot ring can say what it is
+// waiting for instead of spinning silently for a minute.
+const HINT_RULES: { re: RegExp; hint: string }[] = [
+  { re: /address already in use|errno 10048/i, hint: '端口被占用，正在等待释放…' },
+  { re: /model ready in|model ready/i, hint: '模型已加载，等待服务响应…' },
+  { re: /Application startup complete/i, hint: '服务已启动，正在等待健康检查…' },
+  { re: /lazy mode/i, hint: '服务已启动（模型按需加载）' },
+  { re: /Loading (weights|llm|model)|load_state_dict|restore model/i, hint: '正在加载模型权重…' },
+  { re: /No module named/i, hint: '缺少运行时依赖，正在收集错误…' },
+  { re: /Traceback/i, hint: '启动过程中出现错误…' },
+];
+let lastHintAt = 0;
+
+function noteBackendOutput(text: string): void {
+  if (serverPhase !== 'starting') return;
+  const hit = HINT_RULES.find((r) => r.re.test(text));
+  if (!hit || hit.hint === startHint) return;
+  // python prints whole tracebacks in one chunk; throttle the broadcasts
+  if (Date.now() - lastHintAt < 600) return;
+  lastHintAt = Date.now();
+  setPhase('starting', hit.hint);
 }
 
 // Pull the most useful line out of a python traceback: the exception message
@@ -233,17 +325,17 @@ function lastErrorLine(text: string): string {
 }
 
 function stopServer(): void {
+  stopping = true;
   if (!serverProc) {
     serverAlive = false;
-    broadcastServerState();
+    setPhase('stopped', '');
     return;
   }
   const p = serverProc;
   serverProc = null;
   serverAlive = false;
   try { p.kill(); } catch { /* already gone */ }
-  broadcastServerState();
-  rebuildTrayMenu();
+  setPhase('stopped', '');
 }
 
 async function waitForServerDown(timeoutMs: number): Promise<void> {
@@ -255,6 +347,19 @@ async function waitForServerDown(timeoutMs: number): Promise<void> {
 }
 
 async function restartServer(): Promise<boolean> {
+  // A start already in flight is not a failure. Killing it throws away the
+  // 15–60 s of python import + model load that just happened, which is exactly
+  // how "点重启才成功" felt: the restart was killing a healthy boot.
+  if (startPromise) {
+    const inFlight = startPromise;
+    const settled = await Promise.race([
+      inFlight,
+      new Promise<null>((r) => setTimeout(() => r(null), 45_000)),
+    ]);
+    if (settled === true) return true;
+    // hung boot: detach so the respawn below is not forced to join it
+    if (startPromise === inFlight) startPromise = null;
+  }
   stopServer();
   // wait until the old process has actually released the port, otherwise the
   // immediate health check can see the dying server and "reuse" it
@@ -262,9 +367,36 @@ async function restartServer(): Promise<boolean> {
   return ensureServer();
 }
 
+function serverStatePayload() {
+  return {
+    running: serverAlive,
+    pid: serverProc?.pid ?? null,
+    port: serverPort,
+    phase: serverPhase,
+    startedAt: startStartedAt,
+    hint: startHint,
+    attempt: startAttempt,
+    elapsedMs: serverPhase === 'starting' && startStartedAt
+      ? Date.now() - startStartedAt
+      : lastStartElapsedMs,
+  };
+}
+
+function setPhase(phase: ServerPhase, hint?: string): void {
+  const hintChanged = hint !== undefined && hint !== startHint;
+  const phaseChanged = phase !== serverPhase;
+  serverPhase = phase;
+  if (hint !== undefined) startHint = hint;
+  if (!phaseChanged && !hintChanged) return;
+  broadcastServerState();
+  // only rebuild the tray on real transitions: hints tick every few hundred ms
+  // and rebuilding the menu would close it under the user's cursor
+  if (phaseChanged) rebuildTrayMenu();
+}
+
 function broadcastServerState(): void {
   if (win && !win.isDestroyed()) {
-    win.webContents.send('server:state', { running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort });
+    win.webContents.send('server:state', serverStatePayload());
   }
 }
 
@@ -293,7 +425,7 @@ function createWindow() {
     e.preventDefault();
     win?.hide();
   });
-  win.on('show', () => win?.webContents.send('server:state', { running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort }));
+  win.on('show', () => win?.webContents.send('server:state', serverStatePayload()));
   if (IS_DEV) {
     win.loadURL('http://localhost:5173');
     win.webContents.openDevTools({ mode: 'detach' });
@@ -311,7 +443,7 @@ ipcMain.handle('window:show', () => {
   win?.focus();
 });
 ipcMain.handle('server:url', () => serverUrlNow());
-ipcMain.handle('server:state', () => ({ running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort }));
+ipcMain.handle('server:state', () => serverStatePayload());
 ipcMain.handle('backend:diagnostics', () => {
   const b = resolveBackend();
   return {
@@ -319,6 +451,10 @@ ipcMain.handle('backend:diagnostics', () => {
     port: serverPort,
     lastError: lastBackendError,
     logPath: backendLogFile || path.join(userDir(), 'backend.log'),
+    logPrev: (backendLogFile || path.join(userDir(), 'backend.log')) + '.prev',
+    phase: serverPhase,
+    startedAt: startStartedAt,
+    hint: startHint,
     python: b?.python || '',
     pythonExists: b ? fs.existsSync(b.python) : false,
     codeDir: b?.code || '',
@@ -326,15 +462,18 @@ ipcMain.handle('backend:diagnostics', () => {
     envPath: b?.envPath || '',
   };
 });
-ipcMain.handle('backend:openLog', async () => {
-  const p = backendLogFile || path.join(userDir(), 'backend.log');
-  if (!fs.existsSync(p)) return { ok: false, message: '还没有后端日志（服务尚未启动过）' };
+ipcMain.handle('backend:openLog', async (_e, which?: 'prev') => {
+  const base = backendLogFile || path.join(userDir(), 'backend.log');
+  const p = which === 'prev' ? `${base}.prev` : base;
+  if (!fs.existsSync(p)) {
+    return { ok: false, message: which === 'prev' ? '还没有上一份日志（本次是第一次启动）' : '还没有后端日志（服务尚未启动过）' };
+  }
   const err = await shell.openPath(p);
   return err ? { ok: false, message: err } : { ok: true, message: p };
 });
 ipcMain.handle('server:start', async () => {
   const ok = await ensureServer();
-  return { ok, running: ok, port: serverPort };
+  return { ...serverStatePayload(), ok, running: ok, port: serverPort };
 });
 ipcMain.handle('server:stop', () => {
   stopServer();
@@ -344,7 +483,7 @@ ipcMain.handle('server:restart', async (_e, opts?: { stopOnly?: boolean }) => {
   if (opts?.stopOnly) { stopServer(); return { ok: true, running: false }; }
   const before = Date.now();
   const ok = await restartServer();
-  return { ok, running: ok, port: serverPort, elapsedMs: Date.now() - before };
+  return { ...serverStatePayload(), ok, running: ok, port: serverPort, elapsedMs: Date.now() - before };
 });
 ipcMain.handle('app:relaunch', () => {
   quitting = true;
@@ -746,12 +885,14 @@ function rebuildTrayMenu(): void {
     },
     { type: 'separator' },
     {
-      label: serverAlive ? '推理服务：运行中' : '推理服务：已停止',
+      label: serverPhase === 'starting'
+        ? `推理服务：启动中${startStartedAt ? ` ${Math.round((Date.now() - startStartedAt) / 1000)}s` : '…'}`
+        : serverAlive ? '推理服务：运行中' : '推理服务：已停止',
       enabled: false,
     },
     {
       label: '开始推理服务',
-      enabled: !serverAlive,
+      enabled: !serverAlive && serverPhase !== 'starting',
       click: () => { void ensureServer(); },
     },
     {
@@ -769,7 +910,11 @@ function rebuildTrayMenu(): void {
     },
   ]);
   tray.setContextMenu(menu);
-  tray.setToolTip(serverAlive ? 'CosyVoice Studio · 推理服务运行中' : 'CosyVoice Studio · 服务已停止');
+  tray.setToolTip(serverAlive
+    ? 'CosyVoice Studio · 推理服务运行中'
+    : serverPhase === 'starting'
+      ? 'CosyVoice Studio · 推理服务启动中…'
+      : 'CosyVoice Studio · 服务已停止');
 }
 
 function createTray(): void {
@@ -796,26 +941,44 @@ function createTray(): void {
   }
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  createTray();
-  void ensureServer().then((ok) => {
-    if (!ok) console.error('[main] WARNING: backend not healthy, UI will show offline state');
-  });
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+// A tray app is easy to launch twice (desktop shortcut while an instance sits
+// in the notification area). The second instance would spawn a second python
+// that cannot bind the port, and its window would sit there saying "后端离线"
+// until the user hit "重启后端" and the old server got reused. One instance,
+// one backend: hand the second launch back to the running window.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+} else {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) createWindow();
     win?.show();
+    win?.restore();
+    win?.focus();
   });
-});
 
-app.on('window-all-closed', () => {
-  // Keep running in the tray; only an explicit quit tears the backend down.
-  if (!tray && process.platform !== 'darwin') app.quit();
-});
+  app.whenReady().then(() => {
+    createWindow();
+    createTray();
+    // Start immediately — the renderer reads the phase from server:state, so it
+    // paints the boot ring instead of a red "离线" while python warms up.
+    void ensureServer().then((ok) => {
+      if (!ok) console.error('[main] WARNING: backend not healthy, UI will show offline state');
+    });
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      win?.show();
+    });
+  });
 
-app.on('before-quit', () => {
-  quitting = true;
-  tray?.destroy();
-  tray = null;
-  stopServer();
-});
+  app.on('window-all-closed', () => {
+    // Keep running in the tray; only an explicit quit tears the backend down.
+    if (!tray && process.platform !== 'darwin') app.quit();
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
+    tray?.destroy();
+    tray = null;
+    stopServer();
+  });
+}

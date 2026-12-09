@@ -16,7 +16,18 @@ export async function initBase(): Promise<string> {
 
 export const baseUrl = () => base;
 
-export async function getHealth(): Promise<{ status: string; model: string; loaded: boolean; device: string }> {
+export interface HealthPayload {
+  status: string;
+  model: string;
+  loaded: boolean;
+  device: string;
+  /** Warm-up state reported by the server (model load runs in the background). */
+  warmup?: 'idle' | 'loading' | 'ready' | 'error';
+  warmup_secs?: number;
+  warmup_error?: string;
+}
+
+export async function getHealth(): Promise<HealthPayload> {
   const r = await fetch(`${base}/api/health`, { headers: authHeaders() });
   if (!r.ok) throw new Error('health failed');
   return r.json();

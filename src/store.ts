@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress } from './types';
-import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig } from './api';
+import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress, ServerPhase, ServerState } from './types';
+import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig, HealthPayload } from './api';
 import { INSTRUCT_CHIPS } from './types';
 import * as api from './api';
 import { StreamPlayer } from './audio';
@@ -83,7 +83,17 @@ interface StudioState {
   view: View;
   theme: 'light' | 'dark';
   serverOnline: boolean;
-  health: { status: string; model: string; loaded: boolean; device: string } | null;
+  // ---- backend boot telemetry (driven by main via server:state) ----
+  serverPhase: ServerPhase;
+  serverSince: number | null;
+  serverHint: string;
+  serverAttempt: number;
+  serverElapsedMs: number;
+  /** Mirror a `server:state` payload into the store (phase + online flag). */
+  applyServerState(s: ServerState): void;
+  /** Ask main to bring the backend up; joins an in-flight boot instead of racing it. */
+  ensureBackend(): Promise<boolean>;
+  health: HealthPayload | null;
   models: ModelEntry[];
   modelSwitching: boolean;
   modelError: string | null;
@@ -156,6 +166,8 @@ interface StudioState {
   downloadWav(): void;
   toggleTheme(): void;
   bootstrap(): Promise<void>;
+  /** Cheap health-only poll (used while the model warms up). */
+  refreshHealth(): Promise<void>;
   refreshVoices(): Promise<void>;
   switchModel(id: string): Promise<void>;
   setKeepMode(mode: KeepMode): Promise<void>;
@@ -288,6 +300,37 @@ export const useStudio = create<StudioState>((set, get) => ({
   view: 'square',
   theme: (localStorage.getItem('cosy-studio-theme') as 'light' | 'dark') || 'light',
   serverOnline: false,
+  serverPhase: 'stopped',
+  serverSince: null,
+  serverHint: '',
+  serverAttempt: 0,
+  serverElapsedMs: 0,
+  applyServerState: (s) => {
+    const online = !!s.running;
+    set({
+      serverOnline: online,
+      serverPhase: online ? 'ready' : s.phase,
+      serverSince: s.startedAt,
+      serverHint: s.hint || '',
+      serverAttempt: s.attempt || 0,
+      serverElapsedMs: s.elapsedMs || 0,
+    });
+  },
+  ensureBackend: async () => {
+    const bridge = typeof window !== 'undefined' ? window.studio?.server : undefined;
+    if (!bridge) return false;
+    // paint the ring immediately; main will broadcast the authoritative phase
+    set((s) => (s.serverOnline ? {} : { serverPhase: 'starting', serverHint: s.serverHint || '正在启动推理服务…' }));
+    try {
+      const r = await bridge.start();
+      get().applyServerState(r);
+      if (!r.ok) return false;
+      await get().bootstrap();
+      return get().serverOnline;
+    } catch {
+      return false;
+    }
+  },
   health: null,
   models: [],
   modelSwitching: false,
@@ -345,7 +388,9 @@ export const useStudio = create<StudioState>((set, get) => ({
     const bridge = typeof window !== 'undefined' ? window.studio?.server : undefined;
     try {
       if (bridge) {
+        set({ serverPhase: 'starting', serverHint: '正在重启推理服务…' });
         const r = await bridge.restart();
+        get().applyServerState(r);
         if (!r.ok) { set({ serverOnline: false }); return false; }
       }
       // give the server a beat, then run the normal bootstrap so voices/models refresh
@@ -610,6 +655,8 @@ export const useStudio = create<StudioState>((set, get) => ({
       if (service?.auth_enabled && get().localApiKey) api.setApiKey(get().localApiKey);
       set({
         serverOnline: true,
+        serverPhase: 'ready',
+        serverHint: '',
         health,
         voices,
         models,
@@ -629,6 +676,11 @@ export const useStudio = create<StudioState>((set, get) => ({
     try {
       set({ voices: await api.getVoices() });
     } catch { /* offline */ }
+  },
+  refreshHealth: async () => {
+    try {
+      set({ health: await api.getHealth() });
+    } catch { /* offline — main will broadcast the phase change */ }
   },
   switchModel: async (id) => {
     if (get().modelSwitching) return;

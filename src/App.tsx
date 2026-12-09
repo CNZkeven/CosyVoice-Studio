@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStudio } from './store';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
@@ -10,23 +10,57 @@ import { ClonePage } from './components/ClonePage';
 import { HistoryPage } from './components/HistoryPage';
 import { SettingsPage } from './components/SettingsPage';
 import { AppDialogHost, InstallOverlay } from './components/InstallOverlay';
+import { BootCard } from './components/BootCard';
 
 export default function App() {
-  const { view, theme, bootstrap, serverOnline } = useStudio();
+  const { view, theme, bootstrap, serverOnline, serverPhase, serverAttempt } = useStudio();
 
-  useEffect(() => { void bootstrap(); }, [bootstrap]);
   useEffect(() => {
-    if (serverOnline) return;
-    const t = setInterval(() => { void bootstrap(); }, 2500);
+    void bootstrap();
+    const bridge = window.studio;
+    if (!bridge) return;
+    // Main owns the boot state machine; pull once at mount (the window may have
+    // been created before the renderer subscribed) and then follow the stream.
+    void bridge.server.state().then((s) => useStudio.getState().applyServerState(s));
+    bridge.server.onState((s) => {
+      const st = useStudio.getState();
+      st.applyServerState(s);
+      if (s.running) void st.bootstrap();
+    });
+  }, [bootstrap]);
+
+  // Self-heal. The backend is started from main on launch; if that attempt died
+  // (crash, port taken, process killed) the window would sit offline forever
+  // until someone hit "重启后端". Ask main to boot it again — up to 3 times.
+  // `stopped` is deliberately ignored: that state only comes from an explicit
+  // stop (tray menu / quit), so re-starting it would fight the user.
+  const tries = useRef(0);
+  useEffect(() => {
+    if (serverOnline) { tries.current = 0; return; }
+    if (!window.studio?.server) return;
+    if (serverPhase !== 'error') return;
+    if (tries.current >= 3) return;
+    const t = setTimeout(() => {
+      tries.current += 1;
+      void useStudio.getState().ensureBackend();
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [serverOnline, serverPhase, serverAttempt]);
+
+  // While the model is warming up, refresh health so the card can flip to
+  // "已就绪" instead of leaving the ring spinning.
+  const warmup = useStudio((s) => s.health?.warmup);
+  useEffect(() => {
+    if (!serverOnline || warmup !== 'loading') return;
+    const t = setInterval(() => { void useStudio.getState().refreshHealth(); }, 2500);
     return () => clearInterval(t);
-  }, [serverOnline, bootstrap]);
+  }, [serverOnline, warmup]);
 
   // Package installs report progress from the main process (7za -bsp1), so the
   // overlay lives at app level instead of inside the settings page — switching
   // pages mid-install must not lose the indicator.
   useEffect(() => {
-    const bridge = window.studio;
-    bridge?.backend.onInstallProgress((p) => {
+    window.studio?.backend.onInstallProgress((p) => {
       const st = useStudio.getState();
       if (!st.installJob || st.installJob.kind !== p.kind) return;
       st.patchInstall({
@@ -34,10 +68,6 @@ export default function App() {
         phase: p.phase,
         stage: p.phase === 'finalize' ? '正在校验并写入…' : `正在解压… ${p.percent}%`,
       });
-    });
-    bridge?.server.onState((s) => {
-      if (s.running) void useStudio.getState().bootstrap();
-      else useStudio.setState({ serverOnline: false });
     });
   }, []);
 
@@ -56,6 +86,7 @@ export default function App() {
         <HistoryDrawer />
       </div>
       <BottomBar />
+      <BootCard />
       <InstallOverlay />
       <AppDialogHost />
     </div>

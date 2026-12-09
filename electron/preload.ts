@@ -1,14 +1,25 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+type ServerStatePayload = {
+  running: boolean;
+  pid: number | null;
+  port: number;
+  phase: 'starting' | 'ready' | 'stopped' | 'error';
+  startedAt: number | null;
+  hint: string;
+  attempt: number;
+  elapsedMs: number;
+};
+
 contextBridge.exposeInMainWorld('studio', {
   serverUrl: () => ipcRenderer.invoke('server:url'),
   server: {
-    state: () => ipcRenderer.invoke('server:state') as Promise<{ running: boolean; pid: number | null; port: number }>,
-    start: () => ipcRenderer.invoke('server:start') as Promise<{ ok: boolean; running: boolean; port: number }>,
+    state: () => ipcRenderer.invoke('server:state') as Promise<ServerStatePayload>,
+    start: () => ipcRenderer.invoke('server:start') as Promise<ServerStatePayload & { ok: boolean }>,
     stop: () => ipcRenderer.invoke('server:stop') as Promise<{ ok: boolean; running: boolean }>,
     restart: (opts?: { stopOnly?: boolean }) =>
-      ipcRenderer.invoke('server:restart', opts) as Promise<{ ok: boolean; running: boolean; port: number; elapsedMs?: number }>,
-    onState: (cb: (s: { running: boolean; pid: number | null; port: number }) => void) => {
+      ipcRenderer.invoke('server:restart', opts) as Promise<ServerStatePayload & { ok: boolean; elapsedMs: number }>,
+    onState: (cb: (s: ServerStatePayload) => void) => {
       ipcRenderer.on('server:state', (_e, s) => cb(s));
     },
   },
@@ -36,11 +47,12 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.on('install:progress', (_e, p) => cb(p));
     },
     diagnostics: () => ipcRenderer.invoke('backend:diagnostics') as Promise<{
-      running: boolean; port: number; lastError: string; logPath: string;
+      running: boolean; port: number; lastError: string; logPath: string; logPrev: string;
+      phase: 'starting' | 'ready' | 'stopped' | 'error'; startedAt: number | null; hint: string;
       python: string; pythonExists: boolean; codeDir: string;
       envKind: 'gpu' | 'cpu' | 'none'; envPath: string;
     }>,
-    openLog: () => ipcRenderer.invoke('backend:openLog') as Promise<{ ok: boolean; message: string }>,
+    openLog: (which?: 'prev') => ipcRenderer.invoke('backend:openLog', which) as Promise<{ ok: boolean; message: string }>,
   },
   models: {
     install: (archivePath: string) =>

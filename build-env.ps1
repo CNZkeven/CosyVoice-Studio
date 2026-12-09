@@ -4,7 +4,7 @@
 #
 # Usage (from the studio folder):
 #   powershell -ExecutionPolicy Bypass -File .\build-env.ps1
-#   powershell -ExecutionPolicy Bypass -File .\build-env.ps1 -Kind cpu -Version 0.3.12
+#   powershell -ExecutionPolicy Bypass -File .\build-env.ps1 -Kind cpu -Version 0.3.13
 #   powershell -ExecutionPolicy Bypass -File .\build-env.ps1 -Force
 #
 # Output names must keep the CosyVoice_Env_GPU_* / CosyVoice_Env_CPU_* shape:
@@ -13,7 +13,7 @@
 param(
   [ValidateSet('gpu', 'cpu', 'all')]
   [string]$Kind = 'all',
-  [string]$Version = '0.3.12',
+  [string]$Version = '0.3.13',
   [string]$OutDir = '',
   # Overridable so the packing path can be smoke-tested without the real 2-8 GB
   # stages (scripts must stay runnable, not just written).

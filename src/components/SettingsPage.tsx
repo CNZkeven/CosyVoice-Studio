@@ -17,6 +17,10 @@ interface BackendDiag {
   port: number;
   lastError: string;
   logPath: string;
+  logPrev: string;
+  phase: 'starting' | 'ready' | 'stopped' | 'error';
+  startedAt: number | null;
+  hint: string;
   python: string;
   pythonExists: boolean;
   codeDir: string;
@@ -24,11 +28,11 @@ interface BackendDiag {
   envPath: string;
 }
 
-function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok' | 'bad' }) {  return (
+function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok' | 'bad' | 'warn' }) {  return (
     <div className="sys-row">
       <span>{label}</span>
       <b>
-        {dot && <span className={`cs-dot ${dot === 'ok' ? 'cs-dot-ok' : 'cs-dot-bad'}`} style={{ marginRight: 7 }} />}
+        {dot && <span className={`cs-dot ${dot === 'ok' ? 'cs-dot-ok' : dot === 'warn' ? 'cs-dot-warn' : 'cs-dot-bad'}`} style={{ marginRight: 7 }} />}
         {value || '—'}
       </b>
     </div>
@@ -37,7 +41,7 @@ function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok
 
 export function SettingsPage() {
   const {
-    health, serverOnline,
+    health, serverOnline, serverPhase, serverSince,
     keepMode, setKeepMode, keepSaving, resident, refreshResidency,
     devicePref, setDevicePref, activeDevice, devices, deviceSaving,
     sysInfo, loadSystemInfo,
@@ -51,6 +55,18 @@ export function SettingsPage() {
   const [modelMsg, setModelMsg] = useState('');
   const [diag, setDiag] = useState<BackendDiag | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  // 1 s heartbeat only while the backend is booting, so "已等待 12s" is real
+  useEffect(() => {
+    if (serverOnline || serverPhase !== 'starting') return;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [serverOnline, serverPhase]);
+
+  const booting = !serverOnline && serverPhase === 'starting';
+  const bootSecs = booting && serverSince ? Math.max(0, Math.round((Date.now() - serverSince) / 1000)) : 0;
+  void tick;
 
   const refreshDiag = async () => {
     try { setDiag(await window.studio?.backend.diagnostics() ?? null); } catch { /* browser build */ }
@@ -205,7 +221,11 @@ export function SettingsPage() {
           </div>
         </div>
         <div className="sys-grid">
-          <SysRow label="后端服务" value={serverOnline ? 'FastAPI 已连接' : '未连接'} dot={serverOnline ? 'ok' : 'bad'} />
+          <SysRow
+            label="后端服务"
+            value={serverOnline ? 'FastAPI 已连接' : booting ? `启动中${bootSecs ? ` ${bootSecs}s` : '…'}` : '未连接'}
+            dot={serverOnline ? 'ok' : booting ? 'warn' : 'bad'}
+          />
           <SysRow label="推理模型" value={modelLabel(health?.model)} />
           <SysRow label="操作系统" value={sysInfo?.os || ''} />
           <SysRow label="CPU" value={sysInfo ? `${sysInfo.cpu.name} · ${sysInfo.cpu.cores} 线程` : ''} />
@@ -232,7 +252,26 @@ export function SettingsPage() {
           <SysRow label="PyTorch" value={sysInfo ? `${sysInfo.pytorch}` : ''} />
           <SysRow label="onnxruntime" value={sysInfo?.onnxruntime || ''} />
         </div>
-        {!serverOnline && (
+        {booting && (
+          <div className="st-boot">
+            <div className="st-boot-head">
+              <b>后端正在启动</b>
+              <span>首次启动要导入 PyTorch 并加载模型，通常需要 15–60 秒，请不要重复点击重启。</span>
+            </div>
+            <div className="st-boot-bar"><i style={{ animationDelay: '0s' }} /><i style={{ animationDelay: '0.16s' }} /><i style={{ animationDelay: '0.32s' }} /></div>
+            <div className="st-diag-meta">
+              <span>{diag?.hint || '正在初始化推理运行时…'}</span>
+              <span>已等待 {bootSecs}s</span>
+              <span>端口 {diag?.port ?? '—'}</span>
+            </div>
+            <div className="st-diag-actions">
+              <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>
+                打开日志
+              </button>
+            </div>
+          </div>
+        )}
+        {!serverOnline && !booting && (
           <div className="st-diag">
             <div className="st-diag-head">
               <b>后端启动失败</b>
@@ -256,6 +295,9 @@ export function SettingsPage() {
               </button>
               <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>
                 打开日志
+              </button>
+              <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog('prev'); }}>
+                上次启动日志
               </button>
             </div>
           </div>

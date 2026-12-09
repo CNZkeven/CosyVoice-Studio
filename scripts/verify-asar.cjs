@@ -52,6 +52,16 @@ if (!bundle.includes('install-ring')) problems.push('renderer bundle missing ins
 if (!bundle.includes('安装包名称不符合规范')) problems.push('renderer bundle missing package-name guard');
 if (!bundle.includes('立即重启')) problems.push('renderer bundle missing one-click restart');
 if (!bundle.includes('正在启动后端服务')) problems.push('renderer bundle missing backend reconnect stage');
+// 0.3.13: the boot ring + the state machine behind it. A second launch used to
+// spawn a rival python that could not bind the port, which is what made the
+// app look offline until "重启后端" reused the original server.
+if (!bundle.includes('boot-card')) problems.push('renderer bundle missing backend boot card');
+if (!bundle.includes('正在启动推理服务')) problems.push('renderer bundle missing boot card copy');
+if (!bundle.includes('正在预热模型')) problems.push('renderer bundle missing model warm-up state');
+if (!main.includes('requestSingleInstanceLock')) problems.push('main.js missing single-instance guard');
+if (!main.includes("phase: serverPhase") && !main.includes('phase:')) problems.push('main.js missing server phase in state payload');
+if (!main.includes('startPromise')) problems.push('main.js missing in-flight boot join (double-spawn guard)');
+if (!bundle.includes('serverPhase')) problems.push('renderer bundle does not consume server phase');
 if (!norm.includes('/dist/pcm-worklet.js')) problems.push('pcm-worklet.js missing');
 
 // ---------- 2. extraResources ----------
@@ -82,6 +92,10 @@ if (fs.existsSync(packedServer)) {
   }
   const serverSrc = fs.readFileSync(packedServer, 'utf8');
   if (!serverSrc.includes('def decode_audio')) problems.push('packaged backend lacks multi-codec decode fallback');
+  // warm-up must stay off the startup hook, otherwise the port only binds after
+  // the weights land and the UI sits on "启动中" for the whole model load
+  if (!serverSrc.includes('def warm_model')) problems.push('packaged backend lacks background model warm-up');
+  if (!serverSrc.includes("'warmup': warmup['state']")) problems.push('packaged backend /api/health lacks warm-up state');
 } else {
   problems.push('resources/backend/server/app.py missing');
 }
