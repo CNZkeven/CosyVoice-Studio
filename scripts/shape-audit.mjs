@@ -1,26 +1,19 @@
-// Shape audit — enforces the M3 shape scale across every page over CDP.
+// Shape audit — enforces the one-radius rule across every page over CDP.
 //
 //   npx vite preview --port 4174 &
 //   msedge --headless=new --remote-debugging-port=9226 about:blank &
 //   node scripts/shape-audit.mjs http://localhost:4174/ 9226
 //
-// A design language only stays a language if it is checked. This walks every
-// view, reads the four computed corners of every element and fails when a
-// radius shows up that is not one of the roles documented in styles.css:
+// The app draws exactly one corner: 28px, the dialog corner, on fields,
+// cards, chips, banners, sheets, tiles and buttons alike. Anything shorter
+// than 56px clamps to a pill on its own, so the number never changes - the
+// element's size does. This script walks all six views, reads the four
+// computed corners of every element and fails on anything that is not 28px,
+// so a new component cannot quietly invent a second step.
 //
-//   full 999  actions: buttons, icon buttons, search bars, switches, thumbs,
-//             avatars, nav indicators, progress and waveform bars
-//   xl    28  overlays: dialogs, drawer, toast, hero banners
-//   lg    16  tiles: rail FAB, 56px hero icon block
-//   md    12  surfaces: cards, panels, sections, popovers, empty states
-//   sm     8  chips: tone chips, tags, badges, thumbnails, list rows,
-//             menu items, chip-like dropdowns
-//   xs     4  fields: text inputs, text areas, form selects
-//
-// Three rules: every corner is on the scale, an element may not mix radii
-// between its own corners, and a control may not borrow another role's step
-// (the ANCHORS pass below pins one anchor per role so a "pill status chip"
-// or a "card-radius text field" fails loudly instead of quietly).
+// The only corners allowed off that number are listed in EXEMPT, each with
+// the reason it exists: the edge-mounted drawer, the stop glyph inside the
+// round send button, and two ornament circles too large to clamp.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,25 +22,30 @@ const PAGE_URL = process.argv[2] || 'http://localhost:4174/';
 const PORT = process.argv[3] || '9226';
 const REPORT = process.argv[4] || '';
 
-const ALLOWED = new Set(['4px', '8px', '12px', '16px', '28px', '999px']);
-const ROLE = { '4px': 'xs/field', '8px': 'sm/chip', '12px': 'md/surface', '16px': 'lg/tile', '28px': 'xl/overlay', '999px': 'full/action' };
+const ALLOWED = new Set(['28px']);
+const RADIUS = '28px';
 
-// one anchor per role, so "did the scale survive" is answered by named
-// components rather than by counting distinct numbers.
+// anchors: named components that must still be on the one radius, so the rule
+// is answered by components (a text field, a card, a chip) rather than by
+// counting distinct numbers.
 const ANCHORS = {
-  square: [['.cs-banner', '28px', 'overlay'], ['.cs-card', '12px', 'surface'], ['.cs-gpu', '8px', 'chip']],
-  synth: [['.synth-card', '12px', 'surface'], ['.synth-textarea', '4px', 'field'], ['.synth-select', '4px', 'field'], ['.synth-chips .chip', '8px', 'chip'], ['.synth-head .cs-primary', '999px', 'action']],
-  stream: [['.st-sec', '12px', 'surface']],
-  history: [['.hist-list', '12px', 'surface'], ['.hist-select', '8px', 'chip']],
-  settings: [['.set-card', '12px', 'surface']],
+  square: [['.cs-banner', RADIUS], ['.cs-card', RADIUS], ['.cs-gpu', RADIUS], ['.cs-cover', RADIUS]],
+  synth: [['.synth-card', RADIUS], ['.synth-textarea', RADIUS], ['.synth-select', RADIUS], ['.synth-chips .chip', RADIUS], ['.synth-head .cs-primary', RADIUS]],
+  stream: [['.st-sec', RADIUS]],
+  history: [['.hist-list', RADIUS], ['.hist-select', RADIUS]],
+  settings: [['.set-card', RADIUS]],
+  clone: [['.clone-card', RADIUS], ['.clone-drop', RADIUS]],
 };
 
 // deliberate exceptions, with the reason they exist
 const EXEMPT = [
   // the side drawer only rounds the edge that faces the page
   { sel: '.cs-drawer', why: 'side sheet: 28 0 0 28' },
-  // the canvas shimmer strips are decorative slivers, not controls
-  { sel: '.cs-wave i', why: 'waveform sliver' },
+  // the stop square inside the round send button is a glyph, not a surface
+  { sel: '.sq', why: 'stop glyph' },
+  // ornament circles larger than 56px would clamp to squircles at 28px
+  { sel: '.cs-bn-art i', why: 'ornament circle' },
+  { sel: '.hist-empty-art', why: '72px ornament circle' },
 ];
 
 const list = await (await fetch(`http://localhost:${PORT}/json/list`)).json();
@@ -97,9 +95,12 @@ for (const view of VIEWS) {
   await sleep(450);
   const rows = await evaluate(`(() => {
     const prettify = (el) => {
-      const cls = typeof el.className === 'string' ? el.className.trim().split(/\\s+/).filter(Boolean) : [];
+      const cls = typeof el.className === 'string' ? el.className.trim().split(' ').filter(Boolean) : [];
       const tag = el.tagName.toLowerCase();
-      return cls.length ? '.' + cls.slice(0, 2).join('.') : tag;
+      if (cls.length) return '.' + cls.slice(0, 2).join('.');
+      const p = el.parentElement;
+      const pcls = p && typeof p.className === 'string' ? p.className.trim().split(' ').filter(Boolean) : [];
+      return (pcls.length ? '.' + pcls[0] + ' ' : '') + tag;
     };
     const out = [];
     document.querySelectorAll('#app *').forEach((el) => {
@@ -131,24 +132,24 @@ for (const view of VIEWS) {
   }
   for (const o of report[view].outliers) problems.push(`${view} ${o.el} -> ${o.corners.join(' ')} ${o.why}`);
 
-  // role anchors: a named control must sit on its own step, not on a neighbour's
-  for (const [sel, want, role] of ANCHORS[view] || []) {
+  // anchors: a named control must still sit on the one radius
+  for (const [sel, want] of ANCHORS[view] || []) {
     const got = await evaluate(`(() => {
       const el = document.querySelector(${JSON.stringify(sel)});
       return el ? getComputedStyle(el).borderRadius : '';
     })()`);
     if (!got) continue; // element absent in this build: nothing to police
     const first = got.split(' ')[0];
-    if (first !== want) problems.push(`${view} ${sel} is ${first} but ${role} is ${want}`);
+    if (first !== want) problems.push(`${view} ${sel} is ${first} but every surface must be ${want}`);
   }
 }
 
 console.log(JSON.stringify(report, null, 2));
 
 if (problems.length) {
-  console.error('\nshape: ' + problems.length + ' element(s) outside the M3 shape scale');
+  console.error('\nshape: ' + problems.length + ' element(s) off the one radius (' + [...ALLOWED].join(' / ') + ')');
   for (const p of problems.slice(0, 20)) console.error('  ' + p);
-  console.error('  allowed: ' + [...ALLOWED].join(' / ') + '  (roles in styles.css, "shape" block)');
+  console.error('  exempt: ' + EXEMPT.map((e) => e.sel).join(' / ') + '  (reasons in styles.css, "shape" block)');
 } else {
   const all = new Set();
   for (const v of Object.values(report)) for (const [key] of v.distinct) all.add(key);

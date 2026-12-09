@@ -129,12 +129,12 @@ const anatomy = await evaluate(`(() => {
 if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
 if (anatomy.navCount !== 6) problems.push('expected 5 destinations + settings on the rail, got ' + anatomy.navCount);
 if (!anatomy.navLabels.includes('合成')) problems.push('composer destination missing from the rail: ' + anatomy.navLabels);
-if (anatomy.indRadius !== '16px') problems.push('nav indicator is not a 16px tile: ' + anatomy.indRadius);
-if (anatomy.indSize[0] !== 56 || anatomy.indSize[1] !== 56) problems.push('nav indicator is not 56x56: ' + anatomy.indSize);
+if (anatomy.indRadius !== '28px') problems.push('nav indicator is not on the one radius: ' + anatomy.indRadius);
+if (anatomy.indSize[0] !== 64 || anatomy.indSize[1] !== 64) problems.push('nav indicator is not 64x64 (28px would clamp to a circle on 56): ' + anatomy.indSize);
 if (anatomy.searchInBar) problems.push('global search still in the top app bar');
 if (!anatomy.searchOnPage) problems.push('search bar missing on the square page');
 if (anatomy.sendSize[0] !== 40 || anatomy.sendSize[1] !== 40) problems.push('docked send button is not 40x40: ' + anatomy.sendSize);
-if (anatomy.sendRadius !== '999px') problems.push('docked send button is not round: ' + anatomy.sendRadius);
+if (anatomy.sendRadius !== '28px') problems.push('docked send button is off the one radius: ' + anatomy.sendRadius);
 if (anatomy.dockField !== 'INPUT') problems.push('docked bar is not typeable: ' + anatomy.dockField);
 if (!anatomy.mine.includes('我的音色')) problems.push('"我的音色" section missing from the square page: ' + anatomy.mine);
 // the play-count pill was a fabricated metric (the backend always sends ''),
@@ -310,21 +310,20 @@ await sleep(150);
 if (keyed !== 'X[breath]Y') problems.push('blurred field lost its caret for the insert: ' + JSON.stringify(keyed));
 await evaluate(`(() => { window.__cosy.getState().setText(''); return null; })()`);
 
-// one shape language: every corner on the page is one of the M3 steps
-// (field 4 / chip 8 / surface 12 / tile 16 / overlay 28 / action 999), each
-// role keeping its own step, and no element mixing radii between its corners.
-// scripts/shape-audit.mjs checks all six views; this keeps the composer honest
-// inside the main smoke run.
+// one shape language: 28px everywhere (the dialog corner). Anything shorter
+// than 56px clamps to a pill on its own, so the number never changes - the
+// element's size does. scripts/shape-audit.mjs checks all six views; this
+// keeps the composer honest inside the main smoke run.
 const shapes = await evaluate(`(() => {
-  const allowed = new Set(['4px', '8px', '12px', '16px', '28px', '999px']);
+  const allowed = new Set(['28px']);
   const bad = [];
   document.querySelectorAll('#app *').forEach((el) => {
     const cs = getComputedStyle(el);
     const corners = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
     if (corners.every((v) => v === '0px')) return;
-    if (el.closest('.cs-drawer')) return;
+    if (el.closest('.cs-drawer') || el.classList.contains('sq')) return;
     if (new Set(corners).size > 1) { bad.push('mixed ' + corners.join(' ')); return; }
-    if (!allowed.has(corners[0])) bad.push(corners[0]);
+    if (!allowed.has(corners[0])) bad.push(corners[0] + ' on ' + (el.className || el.tagName));
   });
   const r = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).borderRadius : ''; };
   return {
@@ -336,12 +335,12 @@ const shapes = await evaluate(`(() => {
     action: r('.synth-head .cs-primary'),
   };
 })()`);
-if (shapes.bad.length) problems.push('off-scale corner radius on the composer: ' + shapes.bad.join(', '));
-if (shapes.textarea !== '4px') problems.push('composer text area is not a field radius: ' + shapes.textarea);
-if (shapes.field !== '4px') problems.push('composer select is not a field radius: ' + shapes.field);
-if (shapes.card !== '12px') problems.push('composer card is not a surface radius: ' + shapes.card);
-if (shapes.chip !== '8px') problems.push('composer chip is not a chip radius: ' + shapes.chip);
-if (shapes.action !== '999px') problems.push('composer primary action is not an action radius: ' + shapes.action);
+if (shapes.bad.length) problems.push('off-radius corner on the composer: ' + shapes.bad.join(', '));
+if (shapes.textarea !== '28px') problems.push('composer text area is off the one radius: ' + shapes.textarea);
+if (shapes.field !== '28px') problems.push('composer select is off the one radius: ' + shapes.field);
+if (shapes.card !== '28px') problems.push('composer card is off the one radius: ' + shapes.card);
+if (shapes.chip !== '28px') problems.push('composer chip is off the one radius: ' + shapes.chip);
+if (shapes.action !== '28px') problems.push('composer primary action is off the one radius: ' + shapes.action);
 
 // every knob the reference webui had must be reachable here (speed, seed,
 // top_k, flow steps, length ratios, chunking, frontend)
@@ -503,7 +502,7 @@ const helpTip = await evaluate(`(() => {
 })()`);
 if (!helpTip.found) problems.push('help tip did not open');
 else {
-  if (helpTip.radius !== '12px') problems.push('help tip is not an M3 panel: ' + helpTip.radius);
+  if (helpTip.radius !== '28px') problems.push('help tip is off the one radius: ' + helpTip.radius);
   if (!helpTip.inView) problems.push('help tip rendered outside the viewport');
   if (helpTip.chars < 10) problems.push('help tip copy is empty');
   if (!/rgb/.test(helpTip.bg || '')) problems.push('help tip lost its surface: ' + helpTip.bg);
