@@ -476,15 +476,12 @@
 .cs-cover { position: relative; display: block; width: 100%; aspect-ratio: 1.08; border-radius: var(--shape-sm); overflow: hidden; }
 .cv-art { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform var(--dur-long) var(--ease-standard); }
 .cs-card:hover .cv-art { transform: scale(1.05); }
-.cv-badge, .cv-plays {
-  position: absolute; top: 8px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.5px;
+.cv-badge {
+  position: absolute; top: 8px; left: 8px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.5px;
   color: var(--md-on-surface); background: var(--chipbg);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   padding: 2px 8px; border-radius: var(--shape-sm);
 }
-.cv-badge { left: 8px; }
-.cv-plays { right: 8px; display: flex; align-items: center; gap: 4px; }
-.cv-plays svg { width: 12px; height: 12px; }
 .cv-play {
   position: absolute; inset: 0; display: grid; place-items: center;
   background: color-mix(in srgb, var(--md-scrim) 28%, transparent);

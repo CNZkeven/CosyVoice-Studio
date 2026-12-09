@@ -1,4 +1,4 @@
-import { Headphones, Play, Square, Heart, Check } from 'lucide-react';
+import { Play, Square, Heart, Check } from 'lucide-react';
 import type { Voice } from '../types';
 import { CoverArt, coverTint } from '../art';
 import { useStudio } from '../store';
@@ -33,7 +33,6 @@ export function VoiceCard({ voice }: { voice: Voice }) {
         {selected
           ? <span className="cv-badge cv-badge-on"><Check size={12} />使用中</span>
           : <span className="cv-badge">CV3</span>}
-        <span className="cv-plays"><Headphones size={12} />{voice.plays || '新'}</span>
         <span className="cv-play" aria-hidden="true">
           <span
             role="button" aria-label={auditioning ? '停止试听' : '播放试听'} tabIndex={0}

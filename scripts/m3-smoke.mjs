@@ -60,13 +60,13 @@ await send('Page.navigate', { url: PAGE_URL });
 await sleep(2400);
 
 const VOICES = [
-  { id: 'v1', name: '温柔女声', tags: ['中文', '温柔', '治愈'], cat: 'hot', hue: 24, art: 'bars', duration: 6, plays: '12.4万', favorite: false, source: 'preset' },
-  { id: 'v2', name: '磁性男声', tags: ['中文', '磁性', '沉稳'], cat: 'hot', hue: 210, art: 'rings', duration: 6, plays: '8.1万', favorite: true, source: 'preset' },
-  { id: 'v3', name: '粤语阿明', tags: ['粤语', '亲切'], cat: 'dialect', hue: 150, art: 'petals', duration: 6, plays: '3.2万', favorite: false, source: 'preset' },
-  { id: 'v4', name: '川妹子', tags: ['四川话', '活泼'], cat: 'dialect', hue: 340, art: 'dots', duration: 6, plays: '2.7万', favorite: false, source: 'preset' },
-  { id: 'v5', name: 'English Ava', tags: ['英语', '自然'], cat: 'lang', hue: 265, art: 'sunburst', duration: 6, plays: '5.6万', favorite: false, source: 'preset' },
-  { id: 'v6', name: '开心果', tags: ['开心', '活泼'], cat: 'emo', hue: 48, art: 'zigzag', duration: 6, plays: '1.9万', favorite: false, source: 'preset' },
-  { id: 'v7', name: '我的主播腔', tags: ['中文', '我的'], cat: 'user', hue: 12, art: 'bars', duration: 6, plays: '新', favorite: true, source: 'user' },
+  { id: 'v1', name: '温柔女声', tags: ['中文', '温柔', '治愈'], cat: 'hot', hue: 24, art: 'bars', duration: 6, favorite: false, source: 'preset' },
+  { id: 'v2', name: '磁性男声', tags: ['中文', '磁性', '沉稳'], cat: 'hot', hue: 210, art: 'rings', duration: 6, favorite: true, source: 'preset' },
+  { id: 'v3', name: '粤语阿明', tags: ['粤语', '亲切'], cat: 'dialect', hue: 150, art: 'petals', duration: 6, favorite: false, source: 'preset' },
+  { id: 'v4', name: '川妹子', tags: ['四川话', '活泼'], cat: 'dialect', hue: 340, art: 'dots', duration: 6, favorite: false, source: 'preset' },
+  { id: 'v5', name: 'English Ava', tags: ['英语', '自然'], cat: 'lang', hue: 265, art: 'sunburst', duration: 6, favorite: false, source: 'preset' },
+  { id: 'v6', name: '开心果', tags: ['开心', '活泼'], cat: 'emo', hue: 48, art: 'zigzag', duration: 6, favorite: false, source: 'preset' },
+  { id: 'v7', name: '我的主播腔', tags: ['中文', '我的'], cat: 'user', hue: 12, art: 'bars', duration: 6, favorite: true, source: 'user' },
 ];
 
 const seed = await evaluate(`(() => {
@@ -121,6 +121,7 @@ const anatomy = await evaluate(`(() => {
     searchOnPage: !!q('.cs-page .cs-searchbar'),
     bodyBg: cs(app)?.backgroundColor || '',
     cards: document.querySelectorAll('.cs-card').length,
+    playsBadges: document.querySelectorAll('.cv-plays').length,
     mine: !!q('.cs-page .cs-sec h2') && [...document.querySelectorAll('.cs-page .cs-sec h2')].map((h) => h.textContent),
   };
 })()`);
@@ -136,6 +137,9 @@ if (anatomy.sendSize[0] !== 40 || anatomy.sendSize[1] !== 40) problems.push('doc
 if (anatomy.sendRadius !== '999px') problems.push('docked send button is not round: ' + anatomy.sendRadius);
 if (anatomy.dockField !== 'INPUT') problems.push('docked bar is not typeable: ' + anatomy.dockField);
 if (!anatomy.mine.includes('我的音色')) problems.push('"我的音色" section missing from the square page: ' + anatomy.mine);
+// the play-count pill was a fabricated metric (the backend always sends ''),
+// so the card must not grow it back
+if (anatomy.playsBadges !== 0) problems.push('fabricated play-count badge is back on the voice cards: ' + anatomy.playsBadges);
 shots.push(await shot('30-m3-square.png'));
 
 // selected voice badge

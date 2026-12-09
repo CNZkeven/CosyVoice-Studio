@@ -6,7 +6,6 @@ export interface Voice {
   hue: number;
   art: 'bars' | 'rings' | 'petals' | 'dots' | 'sunburst' | 'zigzag';
   duration: number;
-  plays: string;
   favorite: boolean;
   source: 'preset' | 'user';
 }
