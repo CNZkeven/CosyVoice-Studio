@@ -60,30 +60,35 @@
   --md-on-info-container: #001D34;
 
   /* ---------- shape ----------
-     M3 shape scale (dp). Do not invent a radius outside this scale — every
-     corner in the app belongs to one of the roles below, and `scripts/
-     shape-audit.mjs` fails the build when a new one shows up.
+     The M3 shape scale, six steps, taken verbatim from the baseline spec:
+     none 0, extra-small 4, small 8, medium 12, large 16, extra-large 28,
+     full. Each step owns exactly one kind of thing, and neighbouring roles
+     must never share a step - that is what made the old screen read as
+     "everything is rounded the same amount".
 
-       full  999  interactive round: buttons, icon buttons, search bars,
-                  switches, slider thumbs, avatars, nav indicators, dots
-       xl     28  overlays and heroes: dialogs, side drawer, toast, the two
-                  home hero cards
-       md     12  surfaces: cards, panels, sections, text areas, popovers,
-                  menus, drawers' inner lists, empty states
-       sm      8  controls: chips, tags, status badges, selects, text inputs,
-                  list rows, thumbnails
-       xs      4  micro only: the stop glyph inside the send button
-       bar     2  bars only: progress, waveform, meters
+       xs      4  fields      text inputs, text areas, form selects. M3 text
+                              fields are extra-small: anything you type into
+                              is a field.
+       sm      8  chips       tone chips, tags, status badges, thumbnails,
+                              dropdowns that look like chips, list rows,
+                              menu items, inner rows of a dialog.
+       md     12  surfaces    cards, panels, sections, popovers, menus,
+                              empty states, the drawer inner list.
+       lg     16  tiles       the rail FAB and the 56px hero icon block.
+       xl     28  overlays    dialogs, the side drawer, the boot toast, the
+                              two hero banners.
+      full 999  actions      buttons, icon buttons, search bars, switches,
+                              slider thumbs, avatars, nav indicators,
+                              badge dots, progress and waveform bars.
 
-     Rule of thumb: 8 for anything you click and type in, 12 for anything that
-     contains them, 28 only when it floats above the page, full when it is
-     round by nature. Never mix radii within one element (no 12/12/4/4). */
-  --shape-bar: 2px;
+     Two rules: an element never mixes radii between its own corners, and a
+     role never borrows another role's step. scripts/shape-audit.mjs walks
+     all six views and fails the build on any corner outside these six. */
+
   --shape-xs: 4px;
   --shape-sm: 8px;
   --shape-md: 12px;
-  --shape-lg: 16px; /* reserved: M3 large (extended FAB). Nothing uses it today
-                       and shape-audit will flag it if something starts to. */
+  --shape-lg: 16px;
   --shape-xl: 28px;
   --shape-full: 999px;
 
@@ -251,7 +256,7 @@
 /* model switcher — assist chip + menu */
 .cs-model-wrap { position: relative; }
 .cs-model-pill {
-  height: 32px; padding: 0 12px 0 14px; border-radius: var(--shape-sm);
+  height: 32px; padding: 0 12px 0 14px; border-radius: var(--shape-xs);
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.1px;
   color: var(--md-on-surface); background: transparent;
@@ -290,7 +295,7 @@
 /* backend status chip */
 .cs-gpu {
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px;
-  border-radius: var(--shape-full); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.5px;
+  border-radius: var(--shape-sm); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.5px;
   color: var(--md-on-surface-variant); background: var(--md-surface-container);
   transition: background var(--dur-short) var(--ease-standard);
 }
@@ -329,7 +334,7 @@
 
 /* rail FAB */
 .cs-rail-fab {
-  width: 56px; height: 56px; border-radius: var(--shape-md); display: grid; place-items: center; margin-bottom: 10px;
+  width: 56px; height: 56px; border-radius: var(--shape-lg); display: grid; place-items: center; margin-bottom: 10px;
   color: var(--md-on-primary-container); background: var(--md-primary-container); box-shadow: var(--elev-1);
   transition: transform var(--dur-medium) var(--ease-spring), box-shadow var(--dur-medium) var(--ease-standard);
 }
@@ -452,7 +457,7 @@
   background: color-mix(in srgb, var(--md-primary-container) 16%, var(--md-surface-container-low));
 }
 .cs-bn-icon {
-  width: 56px; height: 56px; border-radius: var(--shape-md); flex: none; display: grid; place-items: center;
+  width: 56px; height: 56px; border-radius: var(--shape-lg); flex: none; display: grid; place-items: center;
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 .cs-bn-icon svg { width: 26px; height: 26px; }
@@ -541,7 +546,7 @@
 }
 .cs-cur-wrap { position: relative; }
 .cs-cur {
-  display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: var(--shape-md);
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: var(--shape-sm);
   min-width: 188px; text-align: left; transition: background var(--dur-short) var(--ease-standard);
 }
 .cs-cur:hover, .cs-cur.open { background: var(--md-surface-container-high); }
@@ -652,7 +657,7 @@
   padding: 16px; font-size: 15px; line-height: 24px; color: var(--md-on-surface);
   background: var(--md-surface-container-low);
   border: 1px solid var(--md-outline-variant);
-  border-radius: var(--shape-md);
+  border-radius: var(--shape-xs);
   transition: border-color var(--dur-short) var(--ease-standard), background var(--dur-short) var(--ease-standard);
 }
 .synth-textarea::placeholder { color: var(--md-on-surface-variant); }
@@ -674,7 +679,7 @@
 .synth-select {
   appearance: none; -webkit-appearance: none;
   height: 32px; min-width: 132px; max-width: 200px; padding: 0 30px 0 12px;
-  border-radius: var(--shape-sm); border: 1px solid var(--md-outline-variant);
+  border-radius: var(--shape-xs); border: 1px solid var(--md-outline-variant);
   background-color: transparent; color: var(--md-on-surface);
   font-size: 13px; line-height: 20px; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2388726A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -687,7 +692,7 @@
 
 .synth-input {
   flex: 1; min-width: 0; height: 40px; padding: 0 12px;
-  border: 1px solid var(--md-outline-variant); border-radius: var(--shape-sm);
+  border: 1px solid var(--md-outline-variant); border-radius: var(--shape-xs);
   background: var(--md-surface-container-low); color: var(--md-on-surface);
   font-size: 13px; line-height: 20px;
   transition: background var(--dur-short) var(--ease-standard), border-color var(--dur-short) var(--ease-standard);
@@ -905,7 +910,7 @@
 #cs-play:hover:not(:disabled) { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 #cs-play:disabled { opacity: 0.38; }
 .cs-wave { display: flex; align-items: center; gap: 2.5px; width: 180px; height: 32px; }
-.cs-wave i { flex: 1; border-radius: var(--shape-bar); background: var(--wave-rest); min-height: 3px; transition: background 0.2s, height 0.18s ease-out; }
+.cs-wave i { flex: 1; border-radius: var(--shape-full); background: var(--wave-rest); min-height: 3px; transition: background 0.2s, height 0.18s ease-out; }
 .cs-wave i.done { background: var(--md-primary-container); }
 .cs-wave i.live { background: var(--md-primary); }
 .cs-time { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1083,7 +1088,7 @@
 .st-field label em { font-style: normal; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
 .st-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .st-row input[type='text'], .st-row input[type='password'], .st-row input[type='number'], .st-row select, .clone-field input[type='text'], .clone-field textarea, .st-textarea {
-  flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: var(--shape-sm);
+  flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: var(--shape-xs);
   background: var(--md-surface-container-highest); border: 1px solid var(--md-outline-variant);
   font-size: 14px; line-height: 20px; transition: border-color var(--dur-short) var(--ease-standard), background var(--dur-short) var(--ease-standard);
 }
@@ -1105,7 +1110,7 @@
   -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: none; cursor: pointer; margin: 4px 0;
 }
 .st-field input[type='range']::-webkit-slider-runnable-track, .md-slider::-webkit-slider-runnable-track {
-  height: 4px; border-radius: var(--shape-bar); background: var(--md-secondary-container);
+  height: 4px; border-radius: var(--shape-full); background: var(--md-secondary-container);
 }
 .st-field input[type='range']::-webkit-slider-thumb, .md-slider::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: var(--shape-full);
@@ -1113,7 +1118,7 @@
   transition: transform var(--dur-short) var(--ease-spring);
 }
 .st-field input[type='range']::-webkit-slider-thumb:hover, .md-slider::-webkit-slider-thumb:hover { transform: scale(1.18); }
-.st-field input[type='range']::-moz-range-track, .md-slider::-moz-range-track { height: 4px; border-radius: var(--shape-bar); background: var(--md-secondary-container); }
+.st-field input[type='range']::-moz-range-track, .md-slider::-moz-range-track { height: 4px; border-radius: var(--shape-full); background: var(--md-secondary-container); }
 .st-field input[type='range']::-moz-range-thumb, .md-slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: var(--shape-full); background: var(--md-primary); border: 3px solid var(--md-surface-container-lowest); }
 
 .st-params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
@@ -1261,8 +1266,8 @@
 }
 .st-env-badge.ok { color: var(--md-on-success-container); background: var(--md-success-container); }
 .st-env-card p { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); flex: 1; }
-.st-progress { height: 4px; border-radius: var(--shape-bar); background: var(--md-surface-container-highest); overflow: hidden; margin-top: 10px; }
-.st-progress > div { height: 100%; border-radius: var(--shape-bar); background: var(--md-primary); transition: width 0.2s; }
+.st-progress { height: 4px; border-radius: var(--shape-full); background: var(--md-surface-container-highest); overflow: hidden; margin-top: 10px; }
+.st-progress > div { height: 100%; border-radius: var(--shape-full); background: var(--md-primary); transition: width 0.2s; }
 
 .st-diag, .st-boot {
   margin: 12px 20px 16px; padding: 16px; border-radius: var(--shape-md);
@@ -1302,7 +1307,7 @@
 .hist-search .cs-iconbtn svg { width: 14px; height: 14px; }
 .hist-select {
   position: relative; display: flex; align-items: center; height: 40px; padding: 0 34px 0 14px;
-  border-radius: var(--shape-full); background: var(--md-surface-container-high); cursor: pointer;
+  border-radius: var(--shape-sm); background: var(--md-surface-container-high); cursor: pointer;
   transition: background var(--dur-short) var(--ease-standard);
 }
 .hist-select:hover { background: var(--md-surface-container-highest); }
@@ -1367,8 +1372,8 @@
   color: var(--md-on-success-container); background: var(--md-success-container);
 }
 .hist-player { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-.hist-bar { flex: 1; height: 4px; border-radius: var(--shape-bar); background: var(--wave-rest); overflow: hidden; }
-.hist-bar i { display: block; height: 100%; border-radius: var(--shape-bar); background: var(--md-primary); transition: width 0.18s linear; }
+.hist-bar { flex: 1; height: 4px; border-radius: var(--shape-full); background: var(--wave-rest); overflow: hidden; }
+.hist-bar i { display: block; height: 100%; border-radius: var(--shape-full); background: var(--md-primary); transition: width 0.18s linear; }
 .hist-time { font-size: 11px; line-height: 16px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hist-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .hist-actions .cs-iconbtn { width: 36px; height: 36px; }

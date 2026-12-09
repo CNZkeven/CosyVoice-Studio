@@ -8,14 +8,19 @@
 // view, reads the four computed corners of every element and fails when a
 // radius shows up that is not one of the roles documented in styles.css:
 //
-//   full 999  buttons, icon buttons, search bars, switches, thumbs, avatars
-//   xl    28  dialogs, drawer, toast, hero cards
-//   md    12  cards, panels, sections, text areas, popovers, empty states
-//   sm     8  chips, tags, badges, selects, inputs, list rows, thumbnails
-//   bar    2  progress / waveform / meter bars
+//   full 999  actions: buttons, icon buttons, search bars, switches, thumbs,
+//             avatars, nav indicators, progress and waveform bars
+//   xl    28  overlays: dialogs, drawer, toast, hero banners
+//   lg    16  tiles: rail FAB, 56px hero icon block
+//   md    12  surfaces: cards, panels, sections, popovers, empty states
+//   sm     8  chips: tone chips, tags, badges, thumbnails, list rows,
+//             menu items, chip-like dropdowns
+//   xs     4  fields: text inputs, text areas, form selects
 //
-// Two more rules: an element may not mix radii between its own corners, and a
-// pill may not be authored as 50% (same pixels, different vocabulary).
+// Three rules: every corner is on the scale, an element may not mix radii
+// between its own corners, and a control may not borrow another role's step
+// (the ANCHORS pass below pins one anchor per role so a "pill status chip"
+// or a "card-radius text field" fails loudly instead of quietly).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,8 +29,18 @@ const PAGE_URL = process.argv[2] || 'http://localhost:4174/';
 const PORT = process.argv[3] || '9226';
 const REPORT = process.argv[4] || '';
 
-const ALLOWED = new Set(['2px', '8px', '12px', '28px', '999px']);
-const ROLE = { '2px': 'bar', '8px': 'sm', '12px': 'md', '28px': 'xl', '999px': 'full' };
+const ALLOWED = new Set(['4px', '8px', '12px', '16px', '28px', '999px']);
+const ROLE = { '4px': 'xs/field', '8px': 'sm/chip', '12px': 'md/surface', '16px': 'lg/tile', '28px': 'xl/overlay', '999px': 'full/action' };
+
+// one anchor per role, so "did the scale survive" is answered by named
+// components rather than by counting distinct numbers.
+const ANCHORS = {
+  square: [['.cs-banner', '28px', 'overlay'], ['.cs-card', '12px', 'surface'], ['.cs-gpu', '8px', 'chip']],
+  synth: [['.synth-card', '12px', 'surface'], ['.synth-textarea', '4px', 'field'], ['.synth-select', '4px', 'field'], ['.synth-chips .chip', '8px', 'chip'], ['.synth-head .cs-primary', '999px', 'action']],
+  stream: [['.st-sec', '12px', 'surface']],
+  history: [['.hist-list', '12px', 'surface'], ['.hist-select', '8px', 'chip']],
+  settings: [['.set-card', '12px', 'surface']],
+};
 
 // deliberate exceptions, with the reason they exist
 const EXEMPT = [
@@ -115,6 +130,17 @@ for (const view of VIEWS) {
     }
   }
   for (const o of report[view].outliers) problems.push(`${view} ${o.el} -> ${o.corners.join(' ')} ${o.why}`);
+
+  // role anchors: a named control must sit on its own step, not on a neighbour's
+  for (const [sel, want, role] of ANCHORS[view] || []) {
+    const got = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(sel)});
+      return el ? getComputedStyle(el).borderRadius : '';
+    })()`);
+    if (!got) continue; // element absent in this build: nothing to police
+    const first = got.split(' ')[0];
+    if (first !== want) problems.push(`${view} ${sel} is ${first} but ${role} is ${want}`);
+  }
 }
 
 console.log(JSON.stringify(report, null, 2));

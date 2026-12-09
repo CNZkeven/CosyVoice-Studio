@@ -204,12 +204,13 @@ else {
 }
 shots.push(await shot('31-m3-composer.png'));
 
-// one shape language: every corner on the page is one of the M3 roles
-// (bar 2 / control 8 / surface 12 / overlay 28 / pill 999), and no element
-// mixes radii between its own corners. scripts/shape-audit.mjs checks all six
-// views; this keeps the composer honest inside the main smoke run.
+// one shape language: every corner on the page is one of the M3 steps
+// (field 4 / chip 8 / surface 12 / tile 16 / overlay 28 / action 999), each
+// role keeping its own step, and no element mixing radii between its corners.
+// scripts/shape-audit.mjs checks all six views; this keeps the composer honest
+// inside the main smoke run.
 const shapes = await evaluate(`(() => {
-  const allowed = new Set(['2px', '8px', '12px', '28px', '999px']);
+  const allowed = new Set(['4px', '8px', '12px', '16px', '28px', '999px']);
   const bad = [];
   document.querySelectorAll('#app *').forEach((el) => {
     const cs = getComputedStyle(el);
@@ -219,12 +220,22 @@ const shapes = await evaluate(`(() => {
     if (new Set(corners).size > 1) { bad.push('mixed ' + corners.join(' ')); return; }
     if (!allowed.has(corners[0])) bad.push(corners[0]);
   });
-  return { bad: bad.slice(0, 6), textarea: getComputedStyle(document.querySelector('.synth-textarea')).borderRadius, card: getComputedStyle(document.querySelector('.synth-card')).borderRadius, field: getComputedStyle(document.querySelector('.synth-select')).borderRadius };
+  const r = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).borderRadius : ''; };
+  return {
+    bad: bad.slice(0, 6),
+    textarea: r('.synth-textarea'),
+    card: r('.synth-card'),
+    field: r('.synth-select'),
+    chip: r('.synth-chips .chip'),
+    action: r('.synth-head .cs-primary'),
+  };
 })()`);
 if (shapes.bad.length) problems.push('off-scale corner radius on the composer: ' + shapes.bad.join(', '));
-if (shapes.textarea !== '12px') problems.push('composer text area is not a surface radius: ' + shapes.textarea);
+if (shapes.textarea !== '4px') problems.push('composer text area is not a field radius: ' + shapes.textarea);
+if (shapes.field !== '4px') problems.push('composer select is not a field radius: ' + shapes.field);
 if (shapes.card !== '12px') problems.push('composer card is not a surface radius: ' + shapes.card);
-if (shapes.field !== '8px') problems.push('composer controls are not a control radius: ' + shapes.field);
+if (shapes.chip !== '8px') problems.push('composer chip is not a chip radius: ' + shapes.chip);
+if (shapes.action !== '999px') problems.push('composer primary action is not an action radius: ' + shapes.action);
 
 // every knob the reference webui had must be reachable here (speed, seed,
 // top_k, flow steps, length ratios, chunking, frontend)
