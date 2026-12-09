@@ -1,4 +1,4 @@
-import { Compass, AudioWaveform, Server, Mic, History, Settings, Plus } from 'lucide-react';
+import { Compass, AudioWaveform, Server, Mic, History, Settings } from 'lucide-react';
 import { useStudio } from '../store';
 
 const NAV = [
@@ -10,20 +10,18 @@ const NAV = [
 ] as const;
 
 /**
- * M3 navigation rail. Five destinations max, each a 56×32 pill indicator plus a
- * 12px label — the shape Google uses for desktop/tablet. The old 248px sidebar
- * is gone: "我的音色" now lives on the 声音广场 page where you actually browse
- * voices, and 设置 sits at the bottom of the rail like every other M3 app.
+ * M3 navigation rail. Six destinations, each a 56×56 rounded-square indicator
+ * plus a 12px label — the tile Google uses for an active rail destination. The
+ * old 248px sidebar is gone: "我的音色" now lives on the 声音广场 page where you
+ * actually browse voices, and 设置 sits at the bottom of the rail like every
+ * other M3 app. The empty "+" tile that used to sit on top was a shortcut to
+ * 克隆工作台, which is already the fourth destination two rows below it.
  */
 export function Sidebar() {
-  const { view, setView, history } = useStudio();
+  const { view, setView } = useStudio();
 
   return (
     <aside className="cs-side">
-      <button className="cs-rail-fab" onClick={() => setView('clone')} title="克隆一个新音色" aria-label="克隆一个新音色">
-        <Plus size={24} />
-      </button>
-
       <nav className="cs-nav" aria-label="主导航">
         {NAV.map((n) => (
           <button

@@ -330,35 +330,30 @@
   padding: 12px 0 14px; gap: 6px;
   background: var(--md-surface-container-low);
   border-right: 1px solid var(--md-outline-variant);
+  overflow-y: auto; scrollbar-width: none;
 }
+.cs-side::-webkit-scrollbar { display: none; }
 
-/* rail FAB */
-.cs-rail-fab {
-  width: 56px; height: 56px; border-radius: var(--shape-lg); display: grid; place-items: center; margin-bottom: 10px;
-  color: var(--md-on-primary-container); background: var(--md-primary-container); box-shadow: var(--elev-1);
-  transition: transform var(--dur-medium) var(--ease-spring), box-shadow var(--dur-medium) var(--ease-standard);
-}
-.cs-rail-fab:hover { transform: scale(1.06); box-shadow: var(--elev-3); }
-.cs-rail-fab:active { transform: scale(0.96); }
-.cs-rail-fab svg { width: 24px; height: 24px; }
-.cs-nav { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+/* rail FAB removed: it was a second door to 克隆工作台, which is already a
+   destination three rows down. The active indicator now carries the tile. */
+.cs-nav { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 0; }
 .cs-nav-item {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
-  width: 100%; padding: 6px 0 8px; color: var(--md-on-surface-variant);
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  width: 100%; padding: 6px 0 10px; color: var(--md-on-surface-variant);
   font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.5px;
   transition: color var(--dur-short) var(--ease-standard);
 }
 .cs-nav-item .cs-nav-ind {
-  width: 56px; height: 32px; border-radius: var(--shape-full); display: grid; place-items: center;
+  width: 56px; height: 56px; border-radius: var(--shape-lg); display: grid; place-items: center;
   transition: background var(--dur-medium) var(--ease-standard), transform var(--dur-medium) var(--ease-spring);
 }
-.cs-nav-item svg { width: 22px; height: 22px; }
+.cs-nav-item svg { width: 24px; height: 24px; }
 .cs-nav-item:hover:not(.active) .cs-nav-ind { background: var(--md-surface-container-highest); color: var(--md-on-surface); }
 .cs-nav-item.active { color: var(--md-on-surface); }
 .cs-nav-item.active .cs-nav-ind { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .cs-nav-item.active svg { stroke-width: 2.4; }
 .cs-nav-badge {
-  position: absolute; top: 2px; right: 18px; min-width: 16px; height: 16px; padding: 0 4px;
+  position: absolute; top: 4px; right: 16px; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: var(--shape-full); background: var(--md-error); color: var(--md-on-error);
   font-size: 11px; line-height: 16px; font-weight: 600; display: grid; place-items: center;
 }

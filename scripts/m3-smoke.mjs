@@ -128,8 +128,8 @@ const anatomy = await evaluate(`(() => {
 if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
 if (anatomy.navCount !== 6) problems.push('expected 5 destinations + settings on the rail, got ' + anatomy.navCount);
 if (!anatomy.navLabels.includes('合成')) problems.push('composer destination missing from the rail: ' + anatomy.navLabels);
-if (anatomy.indRadius !== '999px') problems.push('nav indicator is not a pill: ' + anatomy.indRadius);
-if (anatomy.indSize[0] !== 56 || anatomy.indSize[1] !== 32) problems.push('nav indicator is not 56x32: ' + anatomy.indSize);
+if (anatomy.indRadius !== '16px') problems.push('nav indicator is not a 16px tile: ' + anatomy.indRadius);
+if (anatomy.indSize[0] !== 56 || anatomy.indSize[1] !== 56) problems.push('nav indicator is not 56x56: ' + anatomy.indSize);
 if (anatomy.searchInBar) problems.push('global search still in the top app bar');
 if (!anatomy.searchOnPage) problems.push('search bar missing on the square page');
 if (anatomy.sendSize[0] !== 40 || anatomy.sendSize[1] !== 40) problems.push('docked send button is not 40x40: ' + anatomy.sendSize);
