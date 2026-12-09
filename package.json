@@ -1,6 +1,6 @@
 {
   "name": "cosyvoice-studio",
-  "version": "0.3.21",
+  "version": "0.3.22",
   "description": "CosyVoice3 Studio - a music-player style TTS workbench",
   "author": "Yuukisnow",
   "main": "dist-electron/main.js",
@@ -12,7 +12,8 @@
     "start": "npm run build:renderer && npm run build:electron && electron .",
     "sync:backend": "node scripts/sync-backend.cjs",
     "dist": "npm run build:renderer && npm run build:electron && npm run sync:backend && electron-builder --win",
-    "dist:dir": "npm run build:renderer && npm run build:electron && npm run sync:backend && electron-builder --win dir"
+    "dist:dir": "npm run build:renderer && npm run build:electron && npm run sync:backend && electron-builder --win dir",
+    "shape-audit": "node scripts/shape-audit.mjs"
   },
   "devDependencies": {
     "@material/material-color-utilities": "^0.4.0",

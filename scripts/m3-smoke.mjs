@@ -204,6 +204,28 @@ else {
 }
 shots.push(await shot('31-m3-composer.png'));
 
+// one shape language: every corner on the page is one of the M3 roles
+// (bar 2 / control 8 / surface 12 / overlay 28 / pill 999), and no element
+// mixes radii between its own corners. scripts/shape-audit.mjs checks all six
+// views; this keeps the composer honest inside the main smoke run.
+const shapes = await evaluate(`(() => {
+  const allowed = new Set(['2px', '8px', '12px', '28px', '999px']);
+  const bad = [];
+  document.querySelectorAll('#app *').forEach((el) => {
+    const cs = getComputedStyle(el);
+    const corners = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
+    if (corners.every((v) => v === '0px')) return;
+    if (el.closest('.cs-drawer')) return;
+    if (new Set(corners).size > 1) { bad.push('mixed ' + corners.join(' ')); return; }
+    if (!allowed.has(corners[0])) bad.push(corners[0]);
+  });
+  return { bad: bad.slice(0, 6), textarea: getComputedStyle(document.querySelector('.synth-textarea')).borderRadius, card: getComputedStyle(document.querySelector('.synth-card')).borderRadius, field: getComputedStyle(document.querySelector('.synth-select')).borderRadius };
+})()`);
+if (shapes.bad.length) problems.push('off-scale corner radius on the composer: ' + shapes.bad.join(', '));
+if (shapes.textarea !== '12px') problems.push('composer text area is not a surface radius: ' + shapes.textarea);
+if (shapes.card !== '12px') problems.push('composer card is not a surface radius: ' + shapes.card);
+if (shapes.field !== '8px') problems.push('composer controls are not a control radius: ' + shapes.field);
+
 // every knob the reference webui had must be reachable here (speed, seed,
 // top_k, flow steps, length ratios, chunking, frontend)
 await evaluate(`(() => { document.querySelector('.synth-disclose').click(); return true; })()`, true);
