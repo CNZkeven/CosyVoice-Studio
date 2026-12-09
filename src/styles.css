@@ -560,14 +560,37 @@
 
 .cs-mid { flex: 1; min-width: 0; position: relative; }
 .cs-input {
-  display: flex; align-items: center; gap: 12px; width: 100%; height: 52px; padding: 0 16px;
-  border-radius: var(--shape-full); background: var(--md-surface-container-highest); min-width: 0; text-align: left;
-  transition: background var(--dur-short) var(--ease-standard), box-shadow var(--dur-short) var(--ease-standard);
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 6px 0 16px;
+  border-radius: var(--shape-full); background: var(--md-surface-container-highest); min-width: 0;
+  border: 1px solid transparent;
+  transition: background var(--dur-short) var(--ease-standard), border-color var(--dur-short) var(--ease-standard);
 }
-.cs-input:hover { background: var(--md-surface-container-high); box-shadow: var(--elev-1); }
-.cs-input > svg { width: 18px; height: 18px; color: var(--md-on-surface-variant); }
-.cs-input-text { font-size: 14px; line-height: 20px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.cs-input:hover { background: var(--md-surface-container-high); }
+.cs-input:focus-within { background: var(--md-surface-container-high); border-color: var(--md-outline); }
+.cs-input > svg { width: 18px; height: 18px; color: var(--md-on-surface-variant); flex: none; }
+.cs-input-field {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: none; outline: none;
+  background: transparent; color: var(--md-on-surface);
+  font-family: inherit; font-size: 14px; line-height: 20px;
+}
+.cs-input-field::placeholder { color: var(--md-on-surface-variant); }
 .cs-input-chips { display: flex; gap: 6px; flex: none; }
+.cs-expand {
+  width: 36px; height: 36px; flex: none; display: grid; place-items: center;
+  border-radius: var(--shape-full); color: var(--md-on-surface-variant);
+  transition: background var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard);
+}
+.cs-expand:hover { background: var(--state-hover); color: var(--md-on-surface); }
+.cs-send {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center;
+  border-radius: var(--shape-full); background: var(--md-primary); color: var(--md-on-primary);
+  transition: background var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard), transform var(--dur-short) var(--ease-standard);
+}
+.cs-send:hover:not(:disabled) { box-shadow: var(--elev-1); filter: brightness(1.06); }
+.cs-send:active:not(:disabled) { transform: scale(0.94); }
+.cs-send:disabled { background: var(--md-outline-variant); color: var(--md-on-surface-variant); opacity: 0.7; cursor: not-allowed; }
+.cs-send.stop { background: var(--md-error-container); color: var(--md-on-error-container); }
+.cs-send .sq { width: 16px; height: 16px; border-radius: 4px; background: currentColor; }
 
 /* ---------- chips (M3 filter) ---------- */
 .chip {
@@ -664,11 +687,17 @@
 }
 .synth-tag:hover { background: var(--md-surface-container-high); color: var(--md-on-surface); }
 
-.synth-actions {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--md-outline-variant);
+/* the primary action sticks to the top of the page: it must never be a scroll away */
+.synth-head {
+  position: sticky; top: -8px; z-index: 6;
+  margin: 0 0 4px; padding: 20px 0 14px;
+  background: var(--md-surface);
 }
-.synth-kbd { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
+.synth-head.stuck { box-shadow: inset 0 -1px 0 var(--md-outline-variant), 0 10px 14px -14px rgba(0, 0, 0, 0.45); }
+.synth-head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.synth-head-title { min-width: 0; }
+.synth-kbd { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
+.cs-primary.lg { height: 48px; padding: 0 24px; font-size: 15px; flex: none; }
 
 .synth-voices {
   display: flex; flex-direction: column; gap: 2px;
@@ -843,21 +872,6 @@
 /* ---------- primary button in "stop" state (composer editor) ---------- */
 .cs-primary.stop, .st-generate.stop { background: var(--md-error-container); color: var(--md-on-error-container); }
 .cs-primary.stop:hover:not(:disabled) { filter: brightness(0.97); }
-/* ---------- FAB (primary action) ---------- */
-.cs-gen {
-  position: relative; width: 56px; height: 56px; border-radius: var(--shape-lg); flex: none;
-  display: grid; place-items: center; color: var(--md-on-primary-container); background: var(--md-primary-container);
-  box-shadow: var(--elev-3); transition: transform var(--dur-medium) var(--ease-spring), box-shadow var(--dur-medium) var(--ease-standard), background var(--dur-short) var(--ease-standard);
-}
-.cs-gen:hover:not(:disabled) { transform: scale(1.06); box-shadow: var(--elev-4); }
-.cs-gen:active:not(:disabled) { transform: scale(0.96); }
-.cs-gen:disabled { opacity: 0.38; box-shadow: none; }
-.cs-gen > svg:not(.cs-ring) { width: 24px; height: 24px; position: relative; z-index: 2; }
-.cs-gen.stop { background: var(--md-error-container); color: var(--md-on-error-container); }
-.cs-gen .sq { width: 18px; height: 18px; border-radius: var(--shape-xs); background: currentColor; position: relative; z-index: 2; }
-.cs-ring { position: absolute; inset: -5px; width: 66px; height: 66px; transform: rotate(-90deg); z-index: 1; pointer-events: none; }
-.cs-ring-track { fill: none; stroke: var(--md-surface-container-highest); stroke-width: 3; }
-.cs-ring-fill { fill: none; stroke: var(--md-primary); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 194; stroke-dashoffset: 194; transition: stroke-dashoffset 0.2s linear; }
 
 /* ---------- player ---------- */
 .cs-out { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -1407,7 +1421,7 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1180px) { .cs-model-pill { display: none; } }
-@media (max-width: 1120px) { .cs-cur { min-width: 0; } .cs-cur-meta > span { display: none; } .cs-gpu { display: none; } }
+@media (max-width: 1120px) { .cs-cur { min-width: 0; } .cs-cur-meta > span { display: none; } .cs-gpu { display: none; } .cs-input-chips { display: none; } }
 @media (max-width: 980px) {
   .cs-wave { width: 120px; }
   .cs-time { display: none; }

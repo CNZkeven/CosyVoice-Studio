@@ -102,7 +102,7 @@ const anatomy = await evaluate(`(() => {
   const item = q('.cs-nav-item');
   const ind = q('.cs-nav-item .cs-nav-ind');
   const bar = q('.cs-titlebar');
-  const fab = q('.cs-gen');
+  const send = q('.cs-send');
   const cs = (el) => (el ? getComputedStyle(el) : null);
   const app = q('#app');
   return {
@@ -113,9 +113,10 @@ const anatomy = await evaluate(`(() => {
     indRadius: cs(ind)?.borderRadius || '',
     indSize: ind ? [Math.round(ind.getBoundingClientRect().width), Math.round(ind.getBoundingClientRect().height)] : [],
     barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
-    fabRadius: cs(fab)?.borderRadius || '',
-    fabSize: fab ? [Math.round(fab.getBoundingClientRect().width), Math.round(fab.getBoundingClientRect().height)] : [],
-    fabBg: cs(fab)?.backgroundColor || '',
+    sendRadius: cs(send)?.borderRadius || '',
+    sendSize: send ? [Math.round(send.getBoundingClientRect().width), Math.round(send.getBoundingClientRect().height)] : [],
+    sendBg: cs(send)?.backgroundColor || '',
+    dockField: q('.cs-input-field')?.tagName || '',
     searchInBar: !!q('.cs-titlebar .cs-search'),
     searchOnPage: !!q('.cs-page .cs-searchbar'),
     bodyBg: cs(app)?.backgroundColor || '',
@@ -131,7 +132,9 @@ if (anatomy.indRadius !== '999px') problems.push('nav indicator is not a pill: '
 if (anatomy.indSize[0] !== 56 || anatomy.indSize[1] !== 32) problems.push('nav indicator is not 56x32: ' + anatomy.indSize);
 if (anatomy.searchInBar) problems.push('global search still in the top app bar');
 if (!anatomy.searchOnPage) problems.push('search bar missing on the square page');
-if (anatomy.fabSize[0] !== 56 || anatomy.fabSize[1] !== 56) problems.push('FAB is not 56x56: ' + anatomy.fabSize);
+if (anatomy.sendSize[0] !== 40 || anatomy.sendSize[1] !== 40) problems.push('docked send button is not 40x40: ' + anatomy.sendSize);
+if (anatomy.sendRadius !== '999px') problems.push('docked send button is not round: ' + anatomy.sendRadius);
+if (anatomy.dockField !== 'INPUT') problems.push('docked bar is not typeable: ' + anatomy.dockField);
 if (!anatomy.mine.includes('我的音色')) problems.push('"我的音色" section missing from the square page: ' + anatomy.mine);
 shots.push(await shot('30-m3-square.png'));
 
@@ -139,12 +142,28 @@ shots.push(await shot('30-m3-square.png'));
 const selBadge = await evaluate(`document.querySelector('.cs-card.sel .cv-badge')?.textContent || ''`);
 if (!/使用中/.test(selBadge)) problems.push('selected voice badge missing: ' + selBadge);
 
-// the composer is a destination of its own; the docked bar is a shortcut to it
-await evaluate(`(() => { document.querySelector('.cs-input').click(); return true; })()`, true);
+// the composer is a destination of its own, but the dock can now finish the job
+const dockType = await evaluate(`(() => {
+  const f = document.querySelector('.cs-input-field');
+  if (!f) return { ok: false };
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  setter.call(f, '底部栏直接输入');
+  f.dispatchEvent(new Event('input', { bubbles: true }));
+  const st = window.__cosy.getState();
+  return { ok: true, typed: f.value, store: st.text, view: st.view };
+})()`, true);
+if (!dockType.ok) problems.push('docked composer field missing');
+else {
+  if (dockType.store !== '底部栏直接输入') problems.push('typing in the docked bar does not reach the store: ' + JSON.stringify(dockType.store));
+  if (dockType.view !== 'square') problems.push('typing in the docked bar navigated away: ' + dockType.view);
+}
+await evaluate(`window.__cosy.getState().setText(''); null`);
+await evaluate(`(() => { document.querySelector('.cs-expand').click(); return true; })()`, true);
 await sleep(600);
 const composer = await evaluate(`(() => {
   const ta = document.querySelector('.synth-textarea');
   if (!ta) return { found: false };
+  const btn = document.querySelector('.synth-head .cs-primary');
   return {
     found: true,
     view: window.__cosy.getState().view,
@@ -158,6 +177,10 @@ const composer = await evaluate(`(() => {
     seed: !!document.querySelector('.synth-input[aria-label="随机种子"]'),
     flag: document.querySelector('.synth-flag')?.textContent || '',
     railActive: document.querySelector('.cs-nav-item.active')?.textContent.trim() || '',
+    headPos: document.querySelector('.synth-head') ? getComputedStyle(document.querySelector('.synth-head')).position : '',
+    btnTop: btn ? Math.round(btn.getBoundingClientRect().top) : -1,
+    taTop: Math.round(ta.getBoundingClientRect().top),
+    tailAction: !!document.querySelector('.synth-actions'),
     fab: !!document.querySelector('.cs-gen'),
   };
 })()`);
@@ -175,6 +198,9 @@ else {
   if (composer.voices < 5) problems.push('voice list missing on the composer page: ' + composer.voices);
   if (composer.railActive !== '合成') problems.push('rail does not mark the composer as active: ' + composer.railActive);
   if (composer.fab) problems.push('docked FAB duplicates the composer primary action on its own page');
+  if (composer.headPos !== 'sticky') problems.push('composer primary action is not pinned: ' + composer.headPos);
+  if (composer.btnTop < 0 || composer.btnTop > composer.taTop) problems.push('composer primary action is not above the text box: ' + composer.btnTop + ' vs ' + composer.taTop);
+  if (composer.tailAction) problems.push('composer still needs a scroll to reach its primary action');
 }
 shots.push(await shot('31-m3-composer.png'));
 

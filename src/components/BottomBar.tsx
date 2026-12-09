@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronUp, PenLine, Play, Pause, AudioWaveform, Download, History as HistoryIcon, Check } from 'lucide-react';
+import {
+  ChevronUp, PenLine, Play, Pause, AudioWaveform, Download, History as HistoryIcon, Check, Maximize2,
+} from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { CAT_LABELS } from '../types';
@@ -7,20 +9,18 @@ import { CAT_LABELS } from '../types';
 const BARS = 48;
 
 /**
- * Docked player with a shortcut into the composer.
+ * Docked player + one-line composer.
  *
- * The composer itself is a page now (合成工作台): as a pop-over sheet it had to
- * hide the voice list and squeeze nine tone chips into two wrapping rows. The
- * bar keeps what is genuinely global — which voice is selected, playback of the
- * last result, and a one-click way back into the editor.
- *
- * The FAB is hidden on the composer page so the primary action there is the
- * page's own button; everywhere else it stays the single "make sound" button.
+ * The bar is where you already are, so it has to be able to *finish* the job:
+ * the field is a real input (type, press Enter), and the filled button at its
+ * right edge starts or stops synthesis on the spot. The expand button next to
+ * it opens 合成工作台 when you need the voice list, the tone chips or the
+ * inference knobs — those do not fit on one 52px line.
  */
 export function BottomBar() {
   const {
-    view, setView,
-    voices, currentVoiceId, selectVoice, text, chips,
+    setView,
+    voices, currentVoiceId, selectVoice, text, setText, chips,
     status, genProgress, setHistoryOpen, serverOnline,
     waveBars, liveBars, playedRatio, timeLabel, paused, hasAudio,
     generate, togglePlay, replay, downloadWav,
@@ -114,18 +114,45 @@ export function BottomBar() {
       )}
 
       <div className="cs-mid">
-        <button
-          className="cs-input"
-          onClick={() => setView('synth')}
-          title="打开合成工作台"
-          aria-label="打开合成工作台"
-        >
+        <div className="cs-input">
           <PenLine size={18} />
-          <span className="cs-input-text">{text.length > 60 ? text.slice(0, 60) + '…' : text || '写点什么，开始合成…'}</span>
-          <span className="cs-input-chips">
-            {chips.map((c) => <span key={c} className="cs-tag hl">{c}</span>)}
-          </span>
-        </button>
+          <input
+            className="cs-input-field"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void generate();
+              }
+            }}
+            placeholder="写下要合成的文字，回车开始合成…"
+            aria-label="要合成的文字"
+            spellCheck={false}
+          />
+          {chips.length > 0 && (
+            <span className="cs-input-chips">
+              {chips.slice(0, 2).map((c) => <span key={c} className="cs-tag hl">{c}</span>)}
+            </span>
+          )}
+          <button
+            className="cs-expand"
+            onClick={() => setView('synth')}
+            aria-label="展开合成工作台"
+            title="展开：音色、语气与合成参数"
+          >
+            <Maximize2 size={18} />
+          </button>
+          <button
+            className={`cs-send ${generating ? 'stop' : ''}`}
+            disabled={!canGenerate}
+            onClick={() => void generate()}
+            aria-label={generating ? '停止合成' : '开始合成'}
+            title={generating ? '停止合成' : serverOnline ? '开始合成' : '后端未连接'}
+          >
+            {generating ? <span className="sq" /> : <AudioWaveform size={20} />}
+          </button>
+        </div>
       </div>
 
       <div className="cs-out">
@@ -153,27 +180,6 @@ export function BottomBar() {
         <button className="cs-iconbtn" onClick={downloadWav} disabled={!hasAudio} aria-label="下载 WAV" title="下载 WAV"><Download size={20} /></button>
         <button className="cs-iconbtn" onClick={() => setHistoryOpen(true)} aria-label="历史队列" title="历史队列"><HistoryIcon size={20} /></button>
       </div>
-
-      {view !== 'synth' && (
-        <button
-          className={`cs-gen ${generating ? 'stop' : ''}`}
-          disabled={!canGenerate}
-          onClick={() => void generate()}
-          aria-label={generating ? '停止合成' : '开始合成'}
-          title={generating ? '停止合成' : serverOnline ? '开始合成' : '后端未连接'}
-        >
-          {generating && (
-            <svg className="cs-ring" viewBox="0 0 66 66" aria-hidden="true">
-              <circle className="cs-ring-track" cx="33" cy="33" r="31" />
-              <circle
-                className="cs-ring-fill" cx="33" cy="33" r="31"
-                strokeDashoffset={194 - 194 * genProgress}
-              />
-            </svg>
-          )}
-          {generating ? <span className="sq" /> : <AudioWaveform size={24} />}
-        </button>
-      )}
     </div>
   );
 }

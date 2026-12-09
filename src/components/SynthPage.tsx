@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AudioWaveform, Play, Pause, Square, Download, Type, UserRound, Check, Server,
   SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X,
@@ -51,6 +51,7 @@ export function SynthPage() {
 
   const taRef = useRef<HTMLTextAreaElement>(null);
   const [advOpen, setAdvOpen] = useState(false);
+  const [stuck, setStuck] = useState(false);
   const generating = status === 'generating';
   const playing = status === 'playing';
   const voice = voices.find((v) => v.id === currentVoiceId) || voices[0];
@@ -72,6 +73,16 @@ export function SynthPage() {
     });
   };
 
+  // the pinned header gets a seam once content slides under it
+  useEffect(() => {
+    const sc = document.querySelector('.cs-main');
+    if (!sc) return;
+    const onScroll = () => setStuck(sc.scrollTop > 40);
+    sc.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => sc.removeEventListener('scroll', onScroll);
+  }, []);
+
   const nudgeSpeed = (d: number) => {
     const v = Math.min(2, Math.max(0.5, Math.round((p.speed + d) * 100) / 100));
     setSynthParams({ speed: v });
@@ -79,16 +90,37 @@ export function SynthPage() {
 
   const rollSeed = () => setSynthParams({ seed: Math.floor(Math.random() * 1e8) });
 
+  const note = generating
+    ? `正在逐句生成 · ${pct}%`
+    : text.trim()
+      ? 'Ctrl + Enter 立即合成'
+      : '先写下要合成的文字';
+
   return (
     <div className="synth-wrap">
-      <div className="cs-page-head">
-        <h1 className="cs-h1">
-          合成工作台
-          <HelpTip
-            label="合成工作台：查看说明"
-            text="选一个音色，写下要说的内容，点「开始合成」即可。语气与插入标记会作为指令交给模型；同一组语气只能选一个。合成参数只作用于本次合成，结果会立刻播放并存入合成历史。"
-          />
-        </h1>
+      {/* the primary action lives up here and stays put while the page scrolls:
+          it used to sit at the bottom of the text card, so you had to scroll
+          past the tone chips before you could press it */}
+      <div className={`cs-page-head synth-head ${stuck ? 'stuck' : ''}`}>
+        <div className="synth-head-row">
+          <div className="synth-head-title">
+            <h1 className="cs-h1">
+              合成工作台
+              <HelpTip
+                label="合成工作台：查看说明"
+                text="选一个音色，写下要说的内容，点右上角「开始合成」即可（或按 Ctrl + Enter）。语气与插入标记会作为指令交给模型；同一组语气只能选一个。合成参数只作用于本次合成，结果会立刻播放并存入合成历史。"
+              />
+            </h1>
+            <span className="synth-kbd">{note}</span>
+          </div>
+          <button
+            className={`cs-primary lg ${generating ? 'stop' : ''}`}
+            disabled={!canGenerate}
+            onClick={() => void generate()}
+          >
+            {generating ? <><Square size={18} />停止</> : <><AudioWaveform size={18} />开始合成</>}
+          </button>
+        </div>
       </div>
 
       <div className="synth-grid">
@@ -183,23 +215,6 @@ export function SynthPage() {
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="synth-actions">
-            <span className="synth-kbd">
-              {generating
-                ? `正在逐句生成 · ${pct}%`
-                : text.trim()
-                  ? 'Ctrl + Enter 立即合成'
-                  : '先在上面写下要合成的文字'}
-            </span>
-            <button
-              className={`cs-primary ${generating ? 'stop' : ''}`}
-              disabled={!canGenerate}
-              onClick={() => void generate()}
-            >
-              {generating ? <><Square size={18} />停止</> : <><AudioWaveform size={18} />开始合成</>}
-            </button>
           </div>
         </section>
 
