@@ -204,6 +204,70 @@ else {
 }
 shots.push(await shot('31-m3-composer.png'));
 
+// insert tags must honour the caret. Clicking used to pull focus out of the
+// text area, so every tag landed at the end of the text. Real mouse events
+// here, because only a real press can move focus away from the field.
+// Text is seeded first and the caret placed on the next tick: a controlled
+// textarea resets its selection when React writes a new value into it.
+await evaluate(`(() => { window.__cosy.getState().setText('前后'); return null; })()`);
+await sleep(150);
+const tagPoint = await evaluate(`(() => {
+  const ta = document.querySelector('.synth-textarea');
+  ta.focus();
+  ta.setSelectionRange(1, 1);
+  const tag = document.querySelectorAll('.synth-tag')[0];
+  tag.scrollIntoView({ block: 'center' });
+  const r = tag.getBoundingClientRect();
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), caret: ta.selectionStart };
+})()`, true);
+await sleep(120);
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: tagPoint.x, y: tagPoint.y, button: 'none', clickCount: 0 });
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: tagPoint.x, y: tagPoint.y, button: 'left', clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tagPoint.x, y: tagPoint.y, button: 'left', clickCount: 1 });
+await sleep(250);
+const inserted = await evaluate(`(() => {
+  const ta = document.querySelector('.synth-textarea');
+  return { text: window.__cosy.getState().text, caret: ta.selectionStart, focused: document.activeElement === ta };
+})()`);
+if (tagPoint.caret !== 1) problems.push('could not place the caret for the insert test: ' + tagPoint.caret);
+if (inserted.text !== '前[breath]后') problems.push('insert tag ignored the caret position: ' + JSON.stringify(inserted.text));
+if (inserted.caret !== 9) problems.push('caret is not parked right after the inserted tag: ' + inserted.caret);
+if (!inserted.focused) problems.push('insert tag stole focus from the text area');
+await shot('31b-tag-at-caret.png');
+
+// paired tags drop the caret between the brackets so typing lands inside
+await evaluate(`(() => { window.__cosy.getState().setText('AB'); return null; })()`);
+await sleep(150);
+const paired = await evaluate(`(() => {
+  const ta = document.querySelector('.synth-textarea');
+  ta.focus();
+  ta.setSelectionRange(1, 1);
+  const btn = [...document.querySelectorAll('.synth-tag')].find((b) => b.textContent.trim() === 'strong');
+  btn.click();
+  return { text: window.__cosy.getState().text, caret: ta.selectionStart };
+})()`, true);
+await sleep(200);
+const pairedCaret = await evaluate(`document.querySelector('.synth-textarea').selectionStart`);
+if (paired.text !== 'A<strong></strong>B') problems.push('paired tag was not inserted in place: ' + JSON.stringify(paired.text));
+if (pairedCaret !== 9) problems.push('paired tag left the caret outside the tags: ' + pairedCaret);
+
+// keyboard path: tabbing to the button blurs the field, so the remembered
+// caret has to carry the position instead of the field's live selection
+await evaluate(`(() => { window.__cosy.getState().setText('XY'); return null; })()`);
+await sleep(150);
+const keyed = await evaluate(`(() => {
+  const ta = document.querySelector('.synth-textarea');
+  ta.focus();
+  ta.setSelectionRange(1, 1);
+  const btn = document.querySelectorAll('.synth-tag')[0];
+  btn.focus();
+  btn.click();
+  return window.__cosy.getState().text;
+})()`, true);
+await sleep(150);
+if (keyed !== 'X[breath]Y') problems.push('blurred field lost its caret for the insert: ' + JSON.stringify(keyed));
+await evaluate(`(() => { window.__cosy.getState().setText(''); return null; })()`);
+
 // one shape language: every corner on the page is one of the M3 steps
 // (field 4 / chip 8 / surface 12 / tile 16 / overlay 28 / action 999), each
 // role keeping its own step, and no element mixing radii between its corners.

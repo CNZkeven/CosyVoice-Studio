@@ -50,6 +50,9 @@ export function SynthPage() {
   } = useStudio();
 
   const taRef = useRef<HTMLTextAreaElement>(null);
+  // caret 位置必须自己记：点按钮会先把焦点抢走，textarea 一失去焦点
+  // selectionStart 就归零，于是标记永远落在文字末尾
+  const caretRef = useRef(-1);
   const [advOpen, setAdvOpen] = useState(false);
   const [stuck, setStuck] = useState(false);
   const generating = status === 'generating';
@@ -61,15 +64,32 @@ export function SynthPage() {
   const dialect = chips.find((c) => INSTRUCT_CHIPS.some((d) => d.label === c && d.group === 'd')) || '';
   const toneCount = chips.length + (customInstruct.trim() ? 1 : 0);
 
+  const rememberCaret = () => {
+    const el = taRef.current;
+    if (el) caretRef.current = el.selectionStart;
+  };
+
   const insertTag = (tag: string) => {
     const el = taRef.current;
-    const at = el && document.activeElement === el ? el.selectionStart : text.length;
+    // 还聚焦就用实时光标（按钮已阻止抢焦点）；否则退回最近一次记录的位置
+    const live = el && document.activeElement === el ? el.selectionStart : -1;
+    const remembered = caretRef.current;
+    const at = live >= 0
+      ? Math.min(live, text.length)
+      : remembered >= 0
+        ? Math.min(remembered, text.length)
+        : text.length;
     const next = text.slice(0, at) + tag + text.slice(at);
+    // 成对标签（<strong></strong>）把光标留在中间，别让它跑到闭合标签后面
+    const pair = /^<(\w+)><\/\1>$/.exec(tag);
+    const caret = pair ? at + pair[1].length + 2 : at + tag.length;
     setText(next);
+    caretRef.current = caret;
     requestAnimationFrame(() => {
       if (!el) return;
       el.focus();
-      el.setSelectionRange(at + tag.length, at + tag.length);
+      el.setSelectionRange(caret, caret);
+      caretRef.current = caret;
     });
   };
 
@@ -137,7 +157,11 @@ export function SynthPage() {
             ref={taRef}
             className="synth-textarea"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); caretRef.current = e.target.selectionStart; }}
+            onSelect={rememberCaret}
+            onClick={rememberCaret}
+            onKeyUp={rememberCaret}
+            onBlur={rememberCaret}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void generate(); }}
             placeholder="输入或粘贴要合成的文字…"
             aria-label="合成文本"
@@ -210,7 +234,14 @@ export function SynthPage() {
             </div>
             <div className="synth-tags">
               {TAG_INSERTS.map((t) => (
-                <button key={t.label} type="button" className="synth-tag" onClick={() => insertTag(t.tag)}>
+                <button
+                  key={t.label}
+                  type="button"
+                  className="synth-tag"
+                  // 不让按钮抢焦点，光标留在文本域里
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => insertTag(t.tag)}
+                >
                   {t.label}
                 </button>
               ))}
