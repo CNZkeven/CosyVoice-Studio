@@ -244,8 +244,11 @@ export interface GenMetrics {
 }
 
 export interface StreamHandlers {
-  onStart(sampleRate: number): void;
+  /** sentences = how many sentences the server will synthesize (0 = unknown). */
+  onStart(sampleRate: number, sentences: number): void;
   onChunk(pcm: Int16Array): void;
+  /** a whole sentence is out: the only unit of work the model actually has. */
+  onSentence?(done: number, total: number): void;
   onDone(metrics: GenMetrics): void;
   onError(message: string): void;
 }
@@ -270,7 +273,8 @@ export function streamTts(
       if (cancelled) return;
       if (typeof ev.data === 'string') {
         const msg = JSON.parse(ev.data);
-        if (msg.type === 'start') h.onStart(msg.sample_rate);
+        if (msg.type === 'start') h.onStart(msg.sample_rate, msg.sentences ?? 0);
+        else if (msg.type === 'progress') h.onSentence?.(msg.done ?? 0, msg.total ?? 0);
         else if (msg.type === 'done') {
           queue.then(() => {
             if (cancelled) return;

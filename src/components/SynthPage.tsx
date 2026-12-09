@@ -44,7 +44,7 @@ export function SynthPage() {
     voices, currentVoiceId, selectVoice,
     text, setText, chips, toggleChip, setGroupChip, customInstruct, setCustomInstruct,
     synthParams, synthDirty, setSynthParams, resetSynthParams,
-    status, genProgress, generate, serverOnline, lastRunSeed,
+    status, genProgress, genTotal, genDone, generate, serverOnline, lastRunSeed,
     waveBars, liveBars, playedRatio, timeLabel, paused, hasAudio,
     togglePlay, replay, downloadWav, lastMetrics, setView,
   } = useStudio();
@@ -111,7 +111,9 @@ export function SynthPage() {
   const rollSeed = () => setSynthParams({ seed: Math.floor(Math.random() * 1e8) });
 
   const note = generating
-    ? `正在逐句生成 · ${pct}%`
+    ? genTotal > 1
+      ? `正在逐句生成 · 第 ${Math.max(1, genDone)}/${genTotal} 句`
+      : '正在生成…'
     : text.trim()
       ? 'Ctrl + Enter 立即合成'
       : '先写下要合成的文字';
@@ -441,8 +443,14 @@ export function SynthPage() {
 
             {generating ? (
               <div className="synth-progress">
-                <div className="synth-prog-bar"><i style={{ width: `${pct}%` }} /></div>
-                <span>已生成 {pct}%</span>
+                <div className={`synth-prog-bar${genTotal > 1 ? '' : ' indet'}`}>
+                  <i style={genTotal > 1 ? { width: `${pct}%` } : undefined} />
+                </div>
+                {/* one sentence is the smallest unit the model has, so short
+                    text has no honest percentage - show the clock instead */}
+                <span>
+                  {genTotal > 1 ? `第 ${Math.max(1, genDone)}/${genTotal} 句 · ${pct}%` : timeLabel}
+                </span>
               </div>
             ) : hasAudio ? (
               <div className="synth-result">

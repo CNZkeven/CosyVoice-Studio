@@ -21,7 +21,7 @@ export function BottomBar() {
   const {
     setView,
     voices, currentVoiceId, selectVoice, text, setText, chips,
-    status, genProgress, setHistoryOpen, serverOnline,
+    status, genProgress, genTotal, setHistoryOpen, serverOnline,
     waveBars, liveBars, playedRatio, timeLabel, paused, hasAudio,
     generate, togglePlay, replay, downloadWav,
   } = useStudio();
@@ -176,7 +176,11 @@ export function BottomBar() {
           })}
         </div>
         <span className="cs-time" aria-live="polite">{timeLabel}</span>
-        {generating && <span className="cs-gen-badge">{(genProgress * 100).toFixed(0)}%</span>}
+        {/* a percentage only exists once there is more than one sentence to
+            finish; a single sentence would otherwise sit at a fake 0% */}
+        {generating && genTotal > 1 && (
+          <span className="cs-gen-badge" aria-label={`已合成 ${genProgress * 100 | 0}%`}>{(genProgress * 100).toFixed(0)}%</span>
+        )}
         <button className="cs-iconbtn" onClick={downloadWav} disabled={!hasAudio} aria-label="下载 WAV" title="下载 WAV"><Download size={20} /></button>
         <button className="cs-iconbtn" onClick={() => setHistoryOpen(true)} aria-label="历史队列" title="历史队列"><HistoryIcon size={20} /></button>
       </div>

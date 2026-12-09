@@ -751,6 +751,19 @@
 .synth-progress { display: flex; flex-direction: column; gap: 8px; }
 .synth-prog-bar { height: 6px; border-radius: var(--shape-r); background: var(--md-surface-container-highest); overflow: hidden; }
 .synth-prog-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--md-primary); transition: width var(--dur-short) linear; }
+/* indeterminate: used when the job is a single sentence, where a percentage
+   would be invented rather than measured. A short segment bounces back and
+   forth instead of filling, so no frame can be read as a progress level (a
+   sliding block that only ever moves right looks like "almost done" when
+   caught at the edge - the exact lie this fix is about). */
+.synth-prog-bar.indet > i {
+  width: 24%;
+  animation: prog-bounce 1.4s var(--ease-standard) infinite alternate;
+}
+@keyframes prog-bounce {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(300%); }
+}
 .synth-progress > span { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 
 .synth-result-row { display: flex; align-items: center; gap: 12px; min-width: 0; }

@@ -52,6 +52,7 @@ let pcmChunks: Int16Array[] = [];
 let rmsHist: number[] = [];
 let lastBlob: Blob | null = null;
 let cancelHandle: { cancel(): void } | null = null;
+let genTick: ReturnType<typeof setInterval> | null = null;
 let rafId = 0;
 
 export type InstallPhase = 'extract' | 'finalize' | 'starting' | 'done' | 'error';
@@ -121,7 +122,9 @@ interface StudioState {
   /** seed actually used by the last run (kept for "reproduce this clip") */
   lastRunSeed: number | null;
   status: GenStatus;
-  genProgress: number; // 0..1 received
+  genProgress: number; // 0..1 finished sentences
+  genTotal: number; // sentences the server plans to synthesize (0 = unknown)
+  genDone: number; // sentences already out
   playProgress: number; // 0..1 played
   pcmError: string | null;
   waveBars: number[];
@@ -424,6 +427,8 @@ export const useStudio = create<StudioState>((set, get) => ({
   lastRunSeed: null,
   status: 'idle',
   genProgress: 0,
+  genTotal: 0,
+  genDone: 0,
   playProgress: 0,
   pcmError: null,
   waveBars: Array.from({ length: WAVE_BARS }, () => 0.16),
@@ -585,8 +590,9 @@ export const useStudio = create<StudioState>((set, get) => ({
   cancelGenerate: () => {
     cancelHandle?.cancel();
     cancelHandle = null;
+    if (genTick) { clearInterval(genTick); genTick = null; }
     cancelAnimationFrame(rafId);
-    set({ status: 'idle', timeLabel: '00:00 / 00:00' });
+    set({ status: 'idle', genProgress: 0, genTotal: 0, genDone: 0, timeLabel: '00:00 / 00:00' });
   },
   generate: async () => {
     const st = get();
@@ -601,11 +607,22 @@ export const useStudio = create<StudioState>((set, get) => ({
     rmsHist = [];
     lastBlob = null;
     set({
-      status: 'generating', genProgress: 0, liveBars: 0, playedRatio: 0, paused: false,
+      status: 'generating', genProgress: 0, genTotal: 0, genDone: 0,
+      liveBars: 0, playedRatio: 0, paused: false,
       hasAudio: false, lastMetrics: null,
       waveBars: Array.from({ length: WAVE_BARS }, () => 0.16),
-      timeLabel: '生成中 00:00',
+      timeLabel: '生成中 0.0 秒',
     });
+
+    // the clock is the only honest signal before a sentence lands: the model
+    // finishes a sentence at a time, so a short text has no intermediate
+    // percentage to show at all
+    const t0 = Date.now();
+    if (genTick) clearInterval(genTick);
+    genTick = setInterval(() => {
+      if (get().status !== 'generating') return;
+      set({ timeLabel: `生成中 ${((Date.now() - t0) / 1000).toFixed(1)} 秒` });
+    }, 200);
 
     const chipInstruct = INSTRUCT_CHIPS.filter((c) => st.chips.includes(c.label)).map((c) => c.instruct).join(' ');
     const custom = st.customInstruct.trim();
@@ -621,7 +638,11 @@ export const useStudio = create<StudioState>((set, get) => ({
     set({ lastRunSeed: seed });
 
     const handle = api.streamTts(req, {
-      onStart: () => { /* player ensured */ },
+      onStart: (_sampleRate, sentences) => set({ genTotal: sentences }),
+      onSentence: (done, total) => set({
+        genDone: done, genTotal: total,
+        genProgress: total > 0 ? Math.min(0.99, done / total) : 0,
+      }),
       onChunk: (pcm) => {
         pcmChunks.push(pcm);
         player.push(pcm);
@@ -631,10 +652,10 @@ export const useStudio = create<StudioState>((set, get) => ({
         set({
           liveBars: get().liveBars + 1,
           hasAudio: true,
-          genProgress: Math.min(0.96, player.receivedSec / (player.receivedSec + 0.9)),
         });
       },
       onDone: (metrics) => {
+        if (genTick) { clearInterval(genTick); genTick = null; }
         lastBlob = buildWavBlob(pcmChunks);
         // no samples means there is nothing to replay: do not leave a dead
         // entry in the history that can only fail later
@@ -665,10 +686,16 @@ export const useStudio = create<StudioState>((set, get) => ({
         };
         rafId = requestAnimationFrame(paint);
       },
-      onError: (msg) => set({ status: 'idle', timeLabel: msg }),
+      onError: (msg) => {
+        if (genTick) { clearInterval(genTick); genTick = null; }
+        set({ status: 'idle', timeLabel: msg });
+      },
     });
     cancelHandle = handle;
-    void handle.promise.then(() => { if (get().status === 'generating') set({ status: 'idle' }); });
+    void handle.promise.then(() => {
+      if (genTick) { clearInterval(genTick); genTick = null; }
+      if (get().status === 'generating') set({ status: 'idle' });
+    });
   },
   togglePlay: async () => {
     if (pcmChunks.length === 0) return;
