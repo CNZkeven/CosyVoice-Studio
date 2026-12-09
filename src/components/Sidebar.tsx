@@ -1,9 +1,10 @@
-import { Compass, AudioLines, Mic, History, Settings, Plus } from 'lucide-react';
+import { Compass, AudioWaveform, Server, Mic, History, Settings, Plus } from 'lucide-react';
 import { useStudio } from '../store';
 
 const NAV = [
   { id: 'square', label: '声音广场', icon: Compass },
-  { id: 'stream', label: '合成服务', icon: AudioLines },
+  { id: 'synth', label: '合成', icon: AudioWaveform },
+  { id: 'stream', label: '合成服务', icon: Server },
   { id: 'clone', label: '克隆工作台', icon: Mic },
   { id: 'history', label: '合成历史', icon: History },
 ] as const;

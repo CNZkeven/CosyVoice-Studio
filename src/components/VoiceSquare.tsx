@@ -1,4 +1,4 @@
-import { AudioLines, Mic, Search, X, Sparkles } from 'lucide-react';
+import { AudioWaveform, Mic, Search, X, Sparkles } from 'lucide-react';
 import { useStudio } from '../store';
 import { CAT_LABELS } from '../types';
 import { VoiceCard } from './VoiceCard';
@@ -36,9 +36,9 @@ export function VoiceSquare() {
       </div>
 
       <div className="cs-banners">
-        <button className="cs-banner cs-bn1" onClick={() => setView('stream')}>
-          <span className="cs-bn-icon"><AudioLines size={26} /></span>
-          <span className="cs-bn-txt"><b>合成服务</b><span>调试参数、对外开放接口，文字一进就出声</span></span>
+        <button className="cs-banner cs-bn1" onClick={() => setView('synth')}>
+          <span className="cs-bn-icon"><AudioWaveform size={26} /></span>
+          <span className="cs-bn-txt"><b>开始合成</b><span>挑好音色，写下文字就能出声</span></span>
           <span className="cs-bn-art" aria-hidden="true"><i /><i /></span>
         </button>
         <button className="cs-banner cs-bn2" onClick={() => setView('clone')}>

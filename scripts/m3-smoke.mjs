@@ -125,7 +125,8 @@ const anatomy = await evaluate(`(() => {
 })()`);
 
 if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
-if (anatomy.navCount !== 5) problems.push('expected 5 rail destinations, got ' + anatomy.navCount);
+if (anatomy.navCount !== 6) problems.push('expected 5 destinations + settings on the rail, got ' + anatomy.navCount);
+if (!anatomy.navLabels.includes('合成')) problems.push('composer destination missing from the rail: ' + anatomy.navLabels);
 if (anatomy.indRadius !== '999px') problems.push('nav indicator is not a pill: ' + anatomy.indRadius);
 if (anatomy.indSize[0] !== 56 || anatomy.indSize[1] !== 32) problems.push('nav indicator is not 56x32: ' + anatomy.indSize);
 if (anatomy.searchInBar) problems.push('global search still in the top app bar');
@@ -138,24 +139,37 @@ shots.push(await shot('30-m3-square.png'));
 const selBadge = await evaluate(`document.querySelector('.cs-card.sel .cv-badge')?.textContent || ''`);
 if (!/使用中/.test(selBadge)) problems.push('selected voice badge missing: ' + selBadge);
 
-// open the composer editor
+// the composer is a destination of its own; the docked bar is a shortcut to it
 await evaluate(`(() => { document.querySelector('.cs-input').click(); return true; })()`, true);
-await sleep(500);
-const editor = await evaluate(`(() => {
-  const ed = document.querySelector('.cs-editor');
-  if (!ed) return { found: false };
-  const r = ed.getBoundingClientRect();
-  return { found: true, radius: getComputedStyle(ed).borderRadius, bottom: Math.round(r.bottom), chips: ed.querySelectorAll('.chip').length, tagBtns: ed.querySelectorAll('.cs-editor-tools button').length, value: ed.querySelector('textarea')?.value ?? null };
+await sleep(600);
+const composer = await evaluate(`(() => {
+  const ta = document.querySelector('.synth-textarea');
+  if (!ta) return { found: false };
+  return {
+    found: true,
+    view: window.__cosy.getState().view,
+    value: ta.value,
+    chips: document.querySelectorAll('.synth-chips .chip').length,
+    tags: document.querySelectorAll('.synth-tag').length,
+    voices: document.querySelectorAll('.synth-voice').length,
+    railActive: document.querySelector('.cs-nav-item.active')?.textContent.trim() || '',
+    fab: !!document.querySelector('.cs-gen'),
+  };
 })()`);
-if (!editor.found) problems.push('composer editor did not open');
-if (editor.value !== '') problems.push('composer still ships prefilled text: ' + JSON.stringify(editor.value));
+if (!composer.found) problems.push('composer page did not open from the docked bar');
 else {
-  if (editor.radius !== '28px') problems.push('editor is not an M3 sheet: ' + editor.radius);
-  if (editor.chips < 9) problems.push('instruct chips missing: ' + editor.chips);
+  if (composer.view !== 'synth') problems.push('docked bar did not navigate to the composer page: ' + composer.view);
+  if (composer.value !== '') problems.push('composer still ships prefilled text: ' + JSON.stringify(composer.value));
+  if (composer.chips < 9) problems.push('tone chips missing on the composer page: ' + composer.chips);
+  if (composer.tags < 5) problems.push('insert tags missing on the composer page: ' + composer.tags);
+  if (composer.voices < 5) problems.push('voice list missing on the composer page: ' + composer.voices);
+  if (composer.railActive !== '合成') problems.push('rail does not mark the composer as active: ' + composer.railActive);
+  if (composer.fab) problems.push('docked FAB duplicates the composer primary action on its own page');
 }
 shots.push(await shot('31-m3-composer.png'));
-await evaluate(`(() => { document.querySelector('.cs-editor .cs-text').click(); return true; })()`, true);
-await sleep(300);
+
+await evaluate(`(() => { window.__cosy.getState().setView('square'); return true; })()`, true);
+await sleep(450);
 
 // voice picker menu
 await evaluate(`(() => { document.querySelector('.cs-cur').click(); return true; })()`, true);
@@ -248,7 +262,7 @@ await sleep(250);
 
 // headings: explanatory copy is opt-in behind a "?" next to each title
 const helpAudit = [];
-for (const view of ['square', 'stream', 'clone', 'history', 'settings']) {
+for (const view of ['square', 'synth', 'stream', 'clone', 'history', 'settings']) {
   await evaluate(`(() => { window.__cosy.getState().setView('${view}'); return true; })()`, true);
   await sleep(500);
   helpAudit.push(await evaluate(`(() => ({
@@ -315,6 +329,6 @@ const narrow = await evaluate(`(() => ({
 if (narrow.overflow > 2) problems.push('horizontal overflow at 1080px: ' + narrow.overflow);
 shots.push(await shot('40-m3-narrow.png'));
 
-console.log(JSON.stringify({ seed, anatomy, editor, pop, stream, clone, settings, history, helpAudit, helpTip, dlg, dark, narrow, problems, shots }, null, 2));
+console.log(JSON.stringify({ seed, anatomy, composer, pop, stream, clone, settings, history, helpAudit, helpTip, dlg, dark, narrow, problems, shots }, null, 2));
 ws.close();
 process.exit(problems.length ? 1 : 0);

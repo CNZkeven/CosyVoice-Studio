@@ -3,6 +3,7 @@ import { useStudio } from './store';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
 import { VoiceSquare } from './components/VoiceSquare';
+import { SynthPage } from './components/SynthPage';
 import { StreamPage } from './components/StreamPage';
 import { BottomBar } from './components/BottomBar';
 import { HistoryDrawer } from './components/HistoryDrawer';
@@ -78,6 +79,7 @@ export default function App() {
         <Sidebar />
         <main className="cs-main">
           {view === 'square' && <VoiceSquare />}
+          {view === 'synth' && <SynthPage />}
           {view === 'stream' && <StreamPage />}
           {view === 'clone' && <ClonePage />}
           {view === 'settings' && <SettingsPage />}
