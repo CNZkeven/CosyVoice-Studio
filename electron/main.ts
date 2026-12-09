@@ -11,6 +11,9 @@ let serverProc: ChildProcess | null = null;
 let serverAlive = false;
 let tray: Tray | null = null;
 let quitting = false;
+// last python failure, surfaced in Settings so "后端离线" is never a mystery
+let lastBackendError = '';
+let backendLogFile = '';
 // guarded so a double-click on "安装" cannot run two extractors at once
 let installBusy = false;
 
@@ -147,6 +150,32 @@ async function ensureServer(): Promise<boolean> {
     return false;
   }
   const envPath = path.dirname(py);
+  // Keep a real log. When the backend dies during import there is no window to
+  // show it in, and "后端离线" with no reason is impossible to support.
+  backendLogFile = path.join(userDir(), 'backend.log');
+  let logFd: number | null = null;
+  try {
+    fs.mkdirSync(path.dirname(backendLogFile), { recursive: true });
+    fs.writeFileSync(backendLogFile, '');
+    logFd = fs.openSync(backendLogFile, 'a');
+    fs.writeSync(logFd, `=== ${new Date().toISOString()} port=${serverPort} env=${backend.kind}\n`);
+    fs.writeSync(logFd, `=== python=${py}\n=== cwd=${backend.code}\n`);
+  } catch {
+    logFd = null;
+  }
+  let stderrTail = '';
+  const writeLog = (prefix: string, chunk: Buffer) => {
+    const text = String(chunk);
+    if (prefix === '[py:err]') {
+      stderrTail = (stderrTail + text).slice(-8000);
+    }
+    if (logFd !== null) {
+      try { fs.writeSync(logFd, text); } catch { /* disk gone */ }
+    }
+    if (prefix === '[py:err]') process.stderr.write(text);
+    else process.stdout.write(text);
+  };
+  lastBackendError = '';
   serverProc = spawn(py, ['server/app.py'], {
     cwd: backend.code,
     env: {
@@ -162,10 +191,20 @@ async function ensureServer(): Promise<boolean> {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  serverProc.stdout?.on('data', (d) => process.stdout.write(`[py] ${d}`));
-  serverProc.stderr?.on('data', (d) => process.stderr.write(`[py] ${d}`));
+  serverProc.stdout?.on('data', (d) => writeLog('[py:out]', d));
+  serverProc.stderr?.on('data', (d) => writeLog('[py:err]', d));
+  serverProc.on('error', (err) => {
+    lastBackendError = `无法启动推理进程：${err.message}`;
+    writeLog('[py:err]', Buffer.from(`spawn failed: ${err.message}\n`));
+  });
   serverProc.on('exit', (code) => {
     console.log('[main] server exited with', code);
+    if (code !== 0) {
+      const reason = lastErrorLine(stderrTail);
+      if (reason) lastBackendError = reason;
+    }
+    try { if (logFd !== null) fs.closeSync(logFd); } catch { /* already closed */ }
+    logFd = null;
     serverProc = null;
     serverAlive = false;
     broadcastServerState();
@@ -173,10 +212,24 @@ async function ensureServer(): Promise<boolean> {
   });
   broadcastServerState();
   const ok = await healthCheck(180_000);
+  if (!ok && !lastBackendError) {
+    lastBackendError = lastErrorLine(stderrTail) || '推理服务启动超时（180 秒内未响应 /api/health）';
+  }
   serverAlive = ok;
   broadcastServerState();
   rebuildTrayMenu();
   return ok;
+}
+
+// Pull the most useful line out of a python traceback: the exception message
+// beats a stack frame for a user-facing hint.
+function lastErrorLine(text: string): string {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const pick = [...lines].reverse().find((l) =>
+    /Error|Exception|error:|failed|cannot|No module named/i.test(l),
+  );
+  return (pick || lines[lines.length - 1]).slice(0, 400);
 }
 
 function stopServer(): void {
@@ -259,6 +312,26 @@ ipcMain.handle('window:show', () => {
 });
 ipcMain.handle('server:url', () => serverUrlNow());
 ipcMain.handle('server:state', () => ({ running: serverAlive, pid: serverProc?.pid ?? null, port: serverPort }));
+ipcMain.handle('backend:diagnostics', () => {
+  const b = resolveBackend();
+  return {
+    running: serverAlive,
+    port: serverPort,
+    lastError: lastBackendError,
+    logPath: backendLogFile || path.join(userDir(), 'backend.log'),
+    python: b?.python || '',
+    pythonExists: b ? fs.existsSync(b.python) : false,
+    codeDir: b?.code || '',
+    envKind: b?.kind || 'none',
+    envPath: b?.envPath || '',
+  };
+});
+ipcMain.handle('backend:openLog', async () => {
+  const p = backendLogFile || path.join(userDir(), 'backend.log');
+  if (!fs.existsSync(p)) return { ok: false, message: '还没有后端日志（服务尚未启动过）' };
+  const err = await shell.openPath(p);
+  return err ? { ok: false, message: err } : { ok: true, message: p };
+});
 ipcMain.handle('server:start', async () => {
   const ok = await ensureServer();
   return { ok, running: ok, port: serverPort };

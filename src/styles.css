@@ -946,3 +946,23 @@
 .dialog-msg { font-size: 13px; color: var(--ink2); line-height: 1.65; margin-top: 8px; white-space: pre-line; }
 .dialog-actions { display: flex; gap: 10px; margin-top: 22px; width: 100%; justify-content: center; flex-wrap: wrap; }
 .dialog-actions .cs-primary, .dialog-actions .cs-ghost { min-width: 104px; justify-content: center; }
+
+/* ---- offline backend diagnostics ---- */
+.st-diag {
+  margin-top: 14px; padding: 14px 16px 15px;
+  border: 1px solid rgba(232, 105, 90, 0.32); border-radius: 12px;
+  background: rgba(232, 105, 90, 0.06);
+}
+.st-diag-head b { font-size: 13px; color: #C2503F; }
+#app[data-theme='dark'] .st-diag-head b { color: #F09A8C; }
+.st-diag-head span { display: block; font-size: 11.5px; color: var(--ink3); margin-top: 3px; }
+.st-diag-err {
+  margin: 10px 0 0; padding: 10px 12px; border-radius: 9px;
+  background: var(--panel); border: 1px solid var(--line2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px; line-height: 1.6; color: var(--ink2);
+  white-space: pre-wrap; word-break: break-word; max-height: 132px; overflow: auto;
+}
+.st-diag-meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 11px; color: var(--ink3); margin-top: 9px; }
+.st-diag-actions { display: flex; gap: 9px; margin-top: 12px; }
+.st-diag-actions .cs-primary, .st-diag-actions .cs-ghost { height: 32px; padding: 0 14px; font-size: 12px; }

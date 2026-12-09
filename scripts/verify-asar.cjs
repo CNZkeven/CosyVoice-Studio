@@ -86,6 +86,24 @@ if (fs.existsSync(packedServer)) {
   problems.push('resources/backend/server/app.py missing');
 }
 
+// 3b. the bundled env archives ship inference-only deps (no modelscope /
+// lightning / pyarrow / matplotlib). If any of those creep back to module-level
+// imports, python dies during import and the app shows "后端离线" with no clue.
+const lazyChecks = [
+  ['cosyvoice/cli/cosyvoice.py', /^(?:from|import) modelscope/m, 'modelscope must stay a lazy import (env packs lack it)'],
+  ['third_party/Matcha-TTS/matcha/utils/__init__.py', /^from matcha\.utils\.instantiators import/m, 'matcha utils must not eagerly import lightning'],
+  ['third_party/Matcha-TTS/matcha/hifigan/xutils.py', /^import matplotlib/m, 'hifigan xutils must not eagerly import matplotlib'],
+  ['cosyvoice/dataset/processor.py', /^import pyarrow/m, 'processor must not eagerly import pyarrow'],
+];
+for (const [rel, re, msg] of lazyChecks) {
+  const p = path.join(appDir, 'resources', 'backend', rel);
+  if (!fs.existsSync(p)) {
+    problems.push(`backend/${rel} missing`);
+    continue;
+  }
+  if (re.test(fs.readFileSync(p, 'utf8'))) problems.push(msg);
+}
+
 // ---------- 4. icon ----------
 const icoPath = path.join(root, 'build', 'icon.ico');
 if (fs.existsSync(icoPath)) {

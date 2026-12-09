@@ -35,6 +35,12 @@ contextBridge.exposeInMainWorld('studio', {
     onInstallProgress: (cb: (p: { kind: 'env-gpu' | 'env-cpu' | 'models'; percent: number; phase: 'extract' | 'finalize' }) => void) => {
       ipcRenderer.on('install:progress', (_e, p) => cb(p));
     },
+    diagnostics: () => ipcRenderer.invoke('backend:diagnostics') as Promise<{
+      running: boolean; port: number; lastError: string; logPath: string;
+      python: string; pythonExists: boolean; codeDir: string;
+      envKind: 'gpu' | 'cpu' | 'none'; envPath: string;
+    }>,
+    openLog: () => ipcRenderer.invoke('backend:openLog') as Promise<{ ok: boolean; message: string }>,
   },
   models: {
     install: (archivePath: string) =>

@@ -12,8 +12,19 @@ const MODES: { id: KeepMode; title: string; desc: string; icon: typeof Zap }[] =
   { id: 'on_use', title: '随用随加载', desc: '每次合成前上载、用完立即释放显存，空闲时占用最低', icon: HardDrive },
 ];
 
-function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok' | 'bad' }) {
-  return (
+interface BackendDiag {
+  running: boolean;
+  port: number;
+  lastError: string;
+  logPath: string;
+  python: string;
+  pythonExists: boolean;
+  codeDir: string;
+  envKind: 'gpu' | 'cpu' | 'none';
+  envPath: string;
+}
+
+function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok' | 'bad' }) {  return (
     <div className="sys-row">
       <span>{label}</span>
       <b>
@@ -38,11 +49,26 @@ export function SettingsPage() {
   const [modelStatus, setModelStatus] = useState<{ found: boolean; dir: string } | null>(null);
   const [modelBusy, setModelBusy] = useState(false);
   const [modelMsg, setModelMsg] = useState('');
+  const [diag, setDiag] = useState<BackendDiag | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
+
+  const refreshDiag = async () => {
+    try { setDiag(await window.studio?.backend.diagnostics() ?? null); } catch { /* browser build */ }
+  };
 
   useEffect(() => {
     void window.studio?.backend.status().then(setBackendStatus);
     void window.studio?.models.status().then(setModelStatus);
+    void refreshDiag();
   }, []);
+
+  // While the service is down, keep the failure reason fresh — the whole point
+  // is that "未连接" alone tells the user nothing.
+  useEffect(() => {
+    if (serverOnline) return;
+    const t = setInterval(() => { void refreshDiag(); }, 4000);
+    return () => clearInterval(t);
+  }, [serverOnline]);
 
   // Non-standard file names still install, but only after an explicit confirm.
   const confirmNonStandard = (check: ArchiveCheck): Promise<boolean> => new Promise((resolve) => {
@@ -206,6 +232,34 @@ export function SettingsPage() {
           <SysRow label="PyTorch" value={sysInfo ? `${sysInfo.pytorch}` : ''} />
           <SysRow label="onnxruntime" value={sysInfo?.onnxruntime || ''} />
         </div>
+        {!serverOnline && (
+          <div className="st-diag">
+            <div className="st-diag-head">
+              <b>后端启动失败</b>
+              <span>环境已就绪，但推理进程没起来。下面是主进程捕获到的原因：</span>
+            </div>
+            <pre className="st-diag-err">{diag?.lastError || '尚未收到错误信息，可点「重启后端」再试一次。'}</pre>
+            <div className="st-diag-meta">
+              <span>环境：{diag?.envKind === 'none' ? '未检测到' : diag?.envKind === 'gpu' ? 'GPU' : 'CPU'}</span>
+              <span>Python：{diag ? (diag.pythonExists ? '已就绪' : '缺失') : '—'}</span>
+              <span>端口：{diag?.port ?? '—'}</span>
+            </div>
+            <div className="st-diag-actions">
+              <button className="cs-primary" disabled={diagBusy} onClick={async () => {
+                setDiagBusy(true);
+                const ok = await reconnectBackend();
+                await refreshDiag();
+                setDiagBusy(false);
+                if (!ok) setBackendMsg('后端仍未启动，请查看日志末尾的错误');
+              }}>
+                {diagBusy ? '正在重启…' : '重启后端'}
+              </button>
+              <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>
+                打开日志
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="set-block">

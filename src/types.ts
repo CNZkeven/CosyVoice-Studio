@@ -74,6 +74,12 @@ export interface WindowStudio {
     uninstall(kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string }>;
     pickArchive(title: string): Promise<{ picked: boolean; path?: string }>;
     onInstallProgress(cb: (p: InstallProgress) => void): void;
+    diagnostics(): Promise<{
+      running: boolean; port: number; lastError: string; logPath: string;
+      python: string; pythonExists: boolean; codeDir: string;
+      envKind: 'gpu' | 'cpu' | 'none'; envPath: string;
+    }>;
+    openLog(): Promise<{ ok: boolean; message: string }>;
   };
   models: {
     install(archivePath: string): Promise<{ ok: boolean; message: string; dir?: string }>;

@@ -3,14 +3,14 @@
 #
 # Usage (from the studio folder):
 #   powershell -ExecutionPolicy Bypass -File .\build-models.ps1
-#   powershell -ExecutionPolicy Bypass -File .\build-models.ps1 -Version 0.3.11
+#   powershell -ExecutionPolicy Bypass -File .\build-models.ps1 -Version 0.3.12
 #   powershell -ExecutionPolicy Bypass -File .\build-models.ps1 `
 #       -ModelDir E:\CosyVoice3\CosyVoice\pretrained_models\Fun-CosyVoice3-0.5B -Force
 #
 # Output must keep the CosyVoice_Models_* name shape (the settings page matches it).
 
 param(
-  [string]$Version = '0.3.11',
+  [string]$Version = '0.3.12',
   [string]$ModelDir = '',
   [string]$OutDir = '',
   [switch]$Force
