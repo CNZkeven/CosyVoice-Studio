@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Loader2, HardDrive, Timer, Zap, MemoryStick, Cpu, Gauge, MonitorCog, PackageCheck } from 'lucide-react';
+import {
+  Loader2, HardDrive, Timer, Zap, MemoryStick, Cpu, Gauge, MonitorCog, PackageCheck, Server, Boxes,
+} from 'lucide-react';
 import * as api from '../api';
 import { useStudio } from '../store';
 import { Switch } from './StreamPage';
@@ -28,7 +30,8 @@ interface BackendDiag {
   envPath: string;
 }
 
-function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok' | 'bad' | 'warn' }) {  return (
+function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok' | 'bad' | 'warn' }) {
+  return (
     <div className="sys-row">
       <span>{label}</span>
       <b>
@@ -39,6 +42,12 @@ function SysRow({ label, value, dot }: { label: string; value: string; dot?: 'ok
   );
 }
 
+/**
+ * 设置 — regrouped around what the user is trying to do, not around what the
+ * backend happens to expose: 服务状态 → 推理性能 → 环境与模型 → 本机信息.
+ * Every control sits in a card row with its own one-line explanation, which is
+ * the M3 settings pattern (list item + supporting text + control).
+ */
 export function SettingsPage() {
   const {
     health, serverOnline, serverPhase, serverSince,
@@ -210,160 +219,115 @@ export function SettingsPage() {
 
   return (
     <div className="settings-wrap">
-      <h1 className="cs-h1">设置</h1>
+      <div className="cs-page-head">
+        <h1 className="cs-h1">设置</h1>
+        <p>后端状态、推理性能与环境安装都在这里。绝大多数选项保持默认即可。</p>
+      </div>
 
+      {/* ---------- 1. 服务状态 ---------- */}
       <div className="set-block">
         <div className="set-block-head">
-          <MonitorCog size={16} />
+          <span className="set-block-icon"><Server size={20} /></span>
           <div>
-            <b>本机环境</b>
-            <span>自动嗅探硬件与运行时信息</span>
+            <b>推理服务</b>
+            <span>{serverOnline ? '后端已连接，可以正常合成' : booting ? '正在启动，通常需要 15–60 秒' : '后端没有运行'}</span>
           </div>
         </div>
-        <div className="sys-grid">
-          <SysRow
-            label="后端服务"
-            value={serverOnline ? 'FastAPI 已连接' : booting ? `启动中${bootSecs ? ` ${bootSecs}s` : '…'}` : '未连接'}
-            dot={serverOnline ? 'ok' : booting ? 'warn' : 'bad'}
-          />
-          <SysRow label="推理模型" value={modelLabel(health?.model)} />
-          <SysRow label="操作系统" value={sysInfo?.os || ''} />
-          <SysRow label="CPU" value={sysInfo ? `${sysInfo.cpu.name} · ${sysInfo.cpu.cores} 线程` : ''} />
-          <SysRow label="内存" value={sysInfo ? `${sysInfo.ram_gb} GB` : ''} />
-          <SysRow
-            label={sysInfo && sysInfo.gpus.length > 1 ? `GPU（${sysInfo.gpus.length} 张）` : 'GPU'}
-            value={sysInfo?.gpus.length
-              ? sysInfo.gpus.map((g) => `${g.name}${sysInfo.gpus.length > 1 ? ` [${g.index}]` : ''}`).join('　')
-              : '未检测到'}
-          />
-          <SysRow
-            label="显存"
-            value={sysInfo?.gpus.length
-              ? sysInfo.gpus.map((g) =>
-                  `${g.vram_used_gb >= 0 ? `${g.vram_used_gb} / ${g.vram_total_gb} GB` : `${g.vram_gb} GB`}` +
-                  (g.util_pct >= 0 ? ` · ${g.util_pct}%` : '') +
-                  (sysInfo.gpus.length > 1 ? ` [${g.index}]` : '')
-                ).join('　') + (sysInfo.torch_alloc_gb > 0 ? `（本进程 ${sysInfo.torch_alloc_gb} GB）` : '')
-              : '—'}
-          />
-          <SysRow label="显卡驱动" value={sysInfo?.driver || ''} />
-          <SysRow label="CUDA" value={sysInfo ? (sysInfo.cuda_runtime ? `Runtime ${sysInfo.cuda_runtime}` : '未安装') : ''} />
-          <SysRow label="ROCm" value={sysInfo ? (sysInfo.rocm ? `HIP ${sysInfo.rocm}` : '未安装') : ''} />
-          <SysRow label="PyTorch" value={sysInfo ? `${sysInfo.pytorch}` : ''} />
-          <SysRow label="onnxruntime" value={sysInfo?.onnxruntime || ''} />
-        </div>
-        {booting && (
-          <div className="st-boot">
-            <div className="st-boot-head">
-              <b>后端正在启动</b>
-              <span>首次启动要导入 PyTorch 并加载模型，通常需要 15–60 秒，请不要重复点击重启。</span>
+        <div className="set-card">
+          <div className="set-row">
+            <div className="set-row-txt">
+              <b>后端连接</b>
+              <span>{serverOnline ? `FastAPI 已连接 · 端口 ${diag?.port ?? '—'}` : booting ? `启动中${bootSecs ? `，已等待 ${bootSecs}s` : '…'}` : '未连接'}</span>
             </div>
-            <div className="st-boot-bar"><i style={{ animationDelay: '0s' }} /><i style={{ animationDelay: '0.16s' }} /><i style={{ animationDelay: '0.32s' }} /></div>
-            <div className="st-diag-meta">
-              <span>{diag?.hint || '正在初始化推理运行时…'}</span>
-              <span>已等待 {bootSecs}s</span>
-              <span>端口 {diag?.port ?? '—'}</span>
-            </div>
-            <div className="st-diag-actions">
-              <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>
-                打开日志
-              </button>
-            </div>
-          </div>
-        )}
-        {!serverOnline && !booting && (
-          <div className="st-diag">
-            <div className="st-diag-head">
-              <b>后端启动失败</b>
-              <span>环境已就绪，但推理进程没起来。下面是主进程捕获到的原因：</span>
-            </div>
-            <pre className="st-diag-err">{diag?.lastError || '尚未收到错误信息，可点「重启后端」再试一次。'}</pre>
-            <div className="st-diag-meta">
-              <span>环境：{diag?.envKind === 'none' ? '未检测到' : diag?.envKind === 'gpu' ? 'GPU' : 'CPU'}</span>
-              <span>Python：{diag ? (diag.pythonExists ? '已就绪' : '缺失') : '—'}</span>
-              <span>端口：{diag?.port ?? '—'}</span>
-            </div>
-            <div className="st-diag-actions">
-              <button className="cs-primary" disabled={diagBusy} onClick={async () => {
+            <div className="set-row-ctl">
+              <span className={`cs-dot ${serverOnline ? 'cs-dot-ok' : booting ? 'cs-dot-warn' : 'cs-dot-bad'}`} />
+              <button className="cs-ghost sm" disabled={diagBusy} onClick={async () => {
                 setDiagBusy(true);
                 const ok = await reconnectBackend();
                 await refreshDiag();
                 setDiagBusy(false);
                 if (!ok) setBackendMsg('后端仍未启动，请查看日志末尾的错误');
               }}>
-                {diagBusy ? '正在重启…' : '重启后端'}
+                {diagBusy ? <><Loader2 size={18} className="spin" />正在重启…</> : '重启后端'}
               </button>
-              <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>
-                打开日志
-              </button>
-              <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog('prev'); }}>
-                上次启动日志
-              </button>
+              <button className="cs-ghost sm" onClick={() => { void window.studio?.backend.openLog(); }}>打开日志</button>
             </div>
           </div>
-        )}
+          <div className="set-row">
+            <div className="set-row-txt">
+              <b>打开软件时自动加载模型</b>
+              <span>{(backendStatus?.autoLoad ?? true) ? '启动后自动加载上次使用的模型' : '启动更快，需要在右上角手动选择模型'}</span>
+            </div>
+            <div className="set-row-ctl">
+              <Switch on={backendStatus?.autoLoad ?? true} label="打开软件时自动加载模型" onChange={(v) => {
+                setBackendStatus((st) => (st ? { ...st, autoLoad: v } : st));
+                void api.postSettings({ auto_load: v });
+              }} />
+            </div>
+          </div>
+
+          {booting && (
+            <div className="st-boot">
+              <div className="st-boot-head">
+                <b>后端正在启动</b>
+                <span>首次启动要导入 PyTorch 并加载模型，通常需要 15–60 秒，请不要重复点击重启。</span>
+              </div>
+              <div className="st-boot-bar"><i style={{ animationDelay: '0s' }} /><i style={{ animationDelay: '0.16s' }} /><i style={{ animationDelay: '0.32s' }} /></div>
+              <div className="st-diag-meta">
+                <span>{diag?.hint || '正在初始化推理运行时…'}</span>
+                <span>已等待 {bootSecs}s</span>
+                <span>端口 {diag?.port ?? '—'}</span>
+              </div>
+            </div>
+          )}
+
+          {!serverOnline && !booting && (
+            <div className="st-diag">
+              <div className="st-diag-head">
+                <b>后端启动失败</b>
+                <span>环境已就绪，但推理进程没起来。下面是主进程捕获到的原因：</span>
+              </div>
+              <pre className="st-diag-err">{diag?.lastError || '尚未收到错误信息，可点「重启后端」再试一次。'}</pre>
+              <div className="st-diag-meta">
+                <span>环境：{diag?.envKind === 'none' ? '未检测到' : diag?.envKind === 'gpu' ? 'GPU' : 'CPU'}</span>
+                <span>Python：{diag ? (diag.pythonExists ? '已就绪' : '缺失') : '—'}</span>
+                <span>端口：{diag?.port ?? '—'}</span>
+              </div>
+              <div className="st-diag-actions">
+                <button className="cs-primary" disabled={diagBusy} onClick={async () => {
+                  setDiagBusy(true);
+                  const ok = await reconnectBackend();
+                  await refreshDiag();
+                  setDiagBusy(false);
+                  if (!ok) setBackendMsg('后端仍未启动，请查看日志末尾的错误');
+                }}>
+                  {diagBusy ? '正在重启…' : '重启后端'}
+                </button>
+                <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>
+                  打开日志
+                </button>
+                <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog('prev'); }}>
+                  上次启动日志
+                </button>
+              </div>
+            </div>
+          )}
+          {backendMsg && <div className="st-diag-meta" style={{ padding: '0 20px 16px' }}>{backendMsg}</div>}
+        </div>
       </div>
 
+      {/* ---------- 2. 推理性能 ---------- */}
       <div className="set-block">
         <div className="set-block-head">
-          <PackageCheck size={16} />
+          <span className="set-block-icon"><Gauge size={20} /></span>
           <div>
-            <b>推理环境</b>
-            <span>{backendStatus ? (backendStatus.installed
-              ? (backendStatus.envKind === 'gpu' ? 'GPU 加速已启用 · ' + backendStatus.envDir
-                : 'CPU 环境 · ' + backendStatus.envDir)
-              : '未安装，请在下方安装推理环境包') : '检测中…'}</span>
+            <b>推理性能</b>
+            <span>当前生效：{activeDevice === 'cuda' ? `${gpuLabel} ${activeDevice}` : 'CPU'} · {resident === 'cuda' ? '模型常驻显存' : '模型已释放'}</span>
           </div>
-          {backendBusy && <Loader2 size={15} className="spin" style={{ marginLeft: 'auto' }} />}
+          {(deviceSaving || keepSaving) && <Loader2 size={18} className="spin" style={{ marginLeft: 'auto' }} />}
         </div>
-        <div className="st-env-grid">
-          <div className="st-env-card">
-            <div className="st-env-head"><b>GPU 推理环境</b><span className={`st-env-badge ${backendStatus?.gpuInstalled ? 'ok' : ''}`}>{backendStatus?.gpuInstalled ? '已安装' : '未安装'}</span></div>
-            <p>CosyVoice_Env_GPU_*.7z · 约 2.3 GB · 含 CUDA 加速（需 N 卡）</p>
-            {backendStatus && !backendStatus.gpuCompatible && (
-              <p className="st-test fail" style={{ marginTop: 8 }}>推理环境与新版应用不兼容，请重新安装环境包</p>
-            )}
-            <button className="cs-ghost" disabled={backendBusy} onClick={() => void (backendStatus?.gpuInstalled ? uninstallEnv('gpu') : installEnv('gpu'))}>
-              {backendStatus?.gpuInstalled ? '卸载' : '选择环境包并安装'}
-            </button>
-          </div>
-          <div className="st-env-card">
-            <div className="st-env-head"><b>CPU 推理环境</b><span className={`st-env-badge ${backendStatus?.cpuInstalled ? 'ok' : ''}`}>{backendStatus?.cpuInstalled ? '已安装' : '未安装'}</span></div>
-            <p>CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢</p>
-            {backendStatus && !backendStatus.cpuCompatible && (
-              <p className="st-test fail" style={{ marginTop: 8 }}>推理环境与新版应用不兼容，请重新安装环境包</p>
-            )}
-            <button className="cs-ghost" disabled={backendBusy} onClick={() => void (backendStatus?.cpuInstalled ? uninstallEnv('cpu') : installEnv('cpu'))}>
-              {backendStatus?.cpuInstalled ? '卸载' : '选择环境包并安装'}
-            </button>
-          </div>
-        </div>
-        {backendMsg && <span className={backendMsg.includes('完成') || backendMsg.includes('已连接') ? 'st-test ok' : 'st-test'} style={{ marginTop: 10, display: 'inline-block' }}>{backendMsg}</span>}
-        {backendBusy && (
-          <p className="set-note" style={{ marginTop: 8 }}>安装期间请勿关闭应用，进度会显示在应用中央的浮层里。</p>
-        )}
-        <div className="st-field" style={{ marginTop: 16, marginBottom: 0 }}>
-          <label>打开软件自动加载模型<em>开启：启动后自动加载上次使用的模型；关闭：启动更快，需在右上角手动选择模型加载</em></label>
-          <div className="st-row">
-            <Switch on={backendStatus?.autoLoad ?? true} onChange={(v) => {
-              setBackendStatus((st) => (st ? { ...st, autoLoad: v } : st));
-              void api.postSettings({ auto_load: v });
-            }} />
-            <span className="st-switch-label">{(backendStatus?.autoLoad ?? true) ? '自动加载' : '手动加载'}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="set-blocks">
-        <div className="set-block">
-          <div className="set-block-head">
-            <Cpu size={16} />
-            <div>
-              <b>推理设备</b>
-              <span>当前生效：{activeDevice === 'cuda' ? `${gpuLabel} ${activeDevice}` : 'CPU'}</span>
-            </div>
-            {deviceSaving && <Loader2 size={15} className="spin" style={{ marginLeft: 'auto' }} />}
-          </div>
+        <div className="set-card">
+          <div className="set-sub">推理设备 · 有独立显卡时选 GPU，速度快得多</div>
           <div className="set-modes" role="radiogroup" aria-label="推理设备">
             {devices.map((d) => {
               const isCuda = d.id.startsWith('cuda');
@@ -379,7 +343,7 @@ export function SettingsPage() {
                   disabled={deviceSaving || (isCuda && !d.available)}
                   onClick={() => void setDevicePref(d.id as DevicePref)}
                 >
-                  <span className="set-mode-icon"><Gauge size={17} /></span>
+                  <span className="set-mode-icon"><Cpu size={20} /></span>
                   <span className="set-mode-txt">
                     <b>{isCuda ? (sysInfo?.rocm ? `ROCm${d.id.slice(4)}` : `GPU${d.id.slice(4)}`) : d.label}</b>
                     <span>{desc}</span>
@@ -389,21 +353,8 @@ export function SettingsPage() {
               );
             })}
           </div>
-          <p className="set-note">
-            {sysInfo?.rocm
-              ? '当前为 ROCm 版 PyTorch，GPU 选项运行在 AMD 显卡上。'
-              : 'AMD 显卡：Linux + ROCm 版 PyTorch 环境下，GPU 选项即走 ROCm；Windows 环境暂无官方 ROCm 轮子，AMD 显卡将以 CPU 模式运行。'}
-          </p>
-        </div>
-
-        <div className="set-block">
-          <div className="set-block-head">
-            <MemoryStick size={16} />
-            <div>
-              <b>将模型保存在显存中</b>
-              <span>选择显存占用策略 · 当前：{resident === 'cuda' ? '常驻显存' : '已释放（暂存内存）'}</span>
-            </div>
-            {keepSaving && <Loader2 size={15} className="spin" style={{ marginLeft: 'auto' }} />}
+          <div className="set-sub">
+            显存策略 · {activeDevice === 'cpu' ? '当前为 CPU 推理，显存策略不生效' : '在「响应速度」和「显存占用」之间取舍'}
           </div>
           <div className="set-modes" role="radiogroup" aria-label="显存策略">
             {MODES.map((m) => (
@@ -415,7 +366,7 @@ export function SettingsPage() {
                 disabled={keepSaving || activeDevice === 'cpu'}
                 onClick={() => void setKeepMode(m.id)}
               >
-                <span className="set-mode-icon"><m.icon size={17} /></span>
+                <span className="set-mode-icon"><m.icon size={20} /></span>
                 <span className="set-mode-txt">
                   <b>{m.title}</b>
                   <span>{m.desc}</span>
@@ -424,26 +375,122 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
-          {activeDevice === 'cpu' && <p className="set-note">当前为 CPU 推理，显存策略不生效。</p>}
         </div>
+        <p className="set-note">
+          {sysInfo?.rocm
+            ? '当前为 ROCm 版 PyTorch，GPU 选项运行在 AMD 显卡上。'
+            : 'AMD 显卡：Linux + ROCm 版 PyTorch 环境下，GPU 选项即走 ROCm；Windows 环境暂无官方 ROCm 轮子，AMD 显卡将以 CPU 模式运行。'}
+        </p>
+      </div>
 
-        <div className="set-block">
-          <div className="set-block-head">
-            <PackageCheck size={16} />
-            <div>
+      {/* ---------- 3. 环境与模型 ---------- */}
+      <div className="set-block">
+        <div className="set-block-head">
+          <span className="set-block-icon"><Boxes size={20} /></span>
+          <div>
+            <b>环境与模型</b>
+            <span>{backendStatus ? (backendStatus.installed
+              ? (backendStatus.envKind === 'gpu' ? 'GPU 加速已启用' : 'CPU 环境') + ' · ' + backendStatus.envDir
+              : '尚未安装推理环境，请在下方安装') : '检测中…'}</span>
+          </div>
+          {(backendBusy || modelBusy) && <Loader2 size={18} className="spin" style={{ marginLeft: 'auto' }} />}
+        </div>
+        <div className="set-card">
+          <div className="st-env-grid">
+            <div className="st-env-card">
+              <div className="st-env-head">
+                <b>GPU 推理环境</b>
+                <span className={`st-env-badge ${backendStatus?.gpuInstalled ? 'ok' : ''}`}>{backendStatus?.gpuInstalled ? '已安装' : '未安装'}</span>
+              </div>
+              <p>CosyVoice_Env_GPU_*.7z · 约 2.3 GB · 含 CUDA 加速（需 N 卡）</p>
+              {backendStatus && !backendStatus.gpuCompatible && (
+                <p className="st-test fail">推理环境与新版应用不兼容，请重新安装环境包</p>
+              )}
+              <button className={backendStatus?.gpuInstalled ? 'cs-ghost sm' : 'cs-tonal sm'} disabled={backendBusy}
+                onClick={() => void (backendStatus?.gpuInstalled ? uninstallEnv('gpu') : installEnv('gpu'))}>
+                {backendStatus?.gpuInstalled ? '卸载' : '选择环境包并安装'}
+              </button>
+            </div>
+            <div className="st-env-card">
+              <div className="st-env-head">
+                <b>CPU 推理环境</b>
+                <span className={`st-env-badge ${backendStatus?.cpuInstalled ? 'ok' : ''}`}>{backendStatus?.cpuInstalled ? '已安装' : '未安装'}</span>
+              </div>
+              <p>CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢</p>
+              {backendStatus && !backendStatus.cpuCompatible && (
+                <p className="st-test fail">推理环境与新版应用不兼容，请重新安装环境包</p>
+              )}
+              <button className={backendStatus?.cpuInstalled ? 'cs-ghost sm' : 'cs-tonal sm'} disabled={backendBusy}
+                onClick={() => void (backendStatus?.cpuInstalled ? uninstallEnv('cpu') : installEnv('cpu'))}>
+                {backendStatus?.cpuInstalled ? '卸载' : '选择环境包并安装'}
+              </button>
+            </div>
+          </div>
+          <div className="set-row">
+            <div className="set-row-txt">
               <b>模型文件</b>
               <span>{modelStatus ? (modelStatus.found ? `已就绪 · ${modelStatus.dir}` : '未找到，请安装模型包或手动放置') : '检测中…'}</span>
             </div>
-            {modelBusy && <Loader2 size={15} className="spin" style={{ marginLeft: 'auto' }} />}
-          </div>
-          <div className="st-field" style={{ marginBottom: 0 }}>
-            <label>安装模型包<em>选择 CosyVoice_Models_*.7z（Fun-CosyVoice3-0.5B，约 9 GB），自动解压到 %LOCALAPPDATA%\CosyVoiceStudio\models，完成后重启应用。也可手动放置到任意支持位置</em></label>
-            <div className="st-row">
-              <button className="cs-ghost" disabled={modelBusy} onClick={() => void installModels()}>
-                选择模型包并安装
+            <div className="set-row-ctl">
+              <button className="cs-tonal sm" disabled={modelBusy} onClick={() => void installModels()}>
+                <PackageCheck size={18} />选择模型包并安装
               </button>
-              {modelMsg && <span className={modelMsg.includes('完成') || modelMsg.includes('已存在') ? 'st-test ok' : 'st-test'} style={{ marginTop: 0 }}>{modelMsg}</span>}
             </div>
+          </div>
+          {modelMsg && (
+            <div className="set-row">
+              <span className={modelMsg.includes('完成') || modelMsg.includes('已存在') ? 'st-test ok' : 'st-test'} style={{ marginTop: 0 }}>{modelMsg}</span>
+            </div>
+          )}
+          {backendBusy && (
+            <div className="set-row">
+              <span className="set-note" style={{ marginTop: 0 }}>安装期间请勿关闭应用，进度会显示在应用中央的浮层里。</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ---------- 4. 本机信息 ---------- */}
+      <div className="set-block">
+        <div className="set-block-head">
+          <span className="set-block-icon"><MonitorCog size={20} /></span>
+          <div>
+            <b>本机环境</b>
+            <span>自动嗅探硬件与运行时信息，排查问题时可以对照</span>
+          </div>
+        </div>
+        <div className="set-card">
+          <div className="sys-grid">
+            <SysRow
+              label="后端服务"
+              value={serverOnline ? 'FastAPI 已连接' : booting ? `启动中${bootSecs ? ` ${bootSecs}s` : '…'}` : '未连接'}
+              dot={serverOnline ? 'ok' : booting ? 'warn' : 'bad'}
+            />
+            <SysRow label="推理模型" value={modelLabel(health?.model)} />
+            <SysRow label="操作系统" value={sysInfo?.os || ''} />
+            <SysRow label="CPU" value={sysInfo ? `${sysInfo.cpu.name} · ${sysInfo.cpu.cores} 线程` : ''} />
+            <SysRow label="内存" value={sysInfo ? `${sysInfo.ram_gb} GB` : ''} />
+            <SysRow
+              label={sysInfo && sysInfo.gpus.length > 1 ? `GPU（${sysInfo.gpus.length} 张）` : 'GPU'}
+              value={sysInfo?.gpus.length
+                ? sysInfo.gpus.map((g) => `${g.name}${sysInfo.gpus.length > 1 ? ` [${g.index}]` : ''}`).join('　')
+                : '未检测到'}
+            />
+            <SysRow
+              label="显存"
+              value={sysInfo?.gpus.length
+                ? sysInfo.gpus.map((g) =>
+                    `${g.vram_used_gb >= 0 ? `${g.vram_used_gb} / ${g.vram_total_gb} GB` : `${g.vram_gb} GB`}` +
+                    (g.util_pct >= 0 ? ` · ${g.util_pct}%` : '') +
+                    (sysInfo.gpus.length > 1 ? ` [${g.index}]` : '')
+                  ).join('　') + (sysInfo.torch_alloc_gb > 0 ? `（本进程 ${sysInfo.torch_alloc_gb} GB）` : '')
+                : '—'}
+            />
+            <SysRow label="显卡驱动" value={sysInfo?.driver || ''} />
+            <SysRow label="CUDA" value={sysInfo ? (sysInfo.cuda_runtime ? `Runtime ${sysInfo.cuda_runtime}` : '未安装') : ''} />
+            <SysRow label="ROCm" value={sysInfo ? (sysInfo.rocm ? `HIP ${sysInfo.rocm}` : '未安装') : ''} />
+            <SysRow label="PyTorch" value={sysInfo ? `${sysInfo.pytorch}` : ''} />
+            <SysRow label="onnxruntime" value={sysInfo?.onnxruntime || ''} />
           </div>
         </div>
       </div>

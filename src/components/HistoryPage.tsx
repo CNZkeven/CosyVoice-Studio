@@ -188,7 +188,7 @@ export function HistoryPage() {
     <div className="hist-wrap">
       <div className="hist-head">
         <div>
-          <h1 className="cs-h1" style={{ marginBottom: 6 }}>合成历史</h1>
+          <h1 className="cs-h1">合成历史</h1>
           <p className="hist-sub">
             共 {history.length} 条 · 累计 {fmtDur(totalSec)} · 音频保存在本机，可随时重播或导出
             {history.length > exportedCount && <> · <b className="hist-sub-filter">未导出 {history.length - exportedCount} 条</b></>}
@@ -243,7 +243,7 @@ export function HistoryPage() {
           )}
 
           {history.length > 0 && (
-            <button className="cs-ghost hist-export" disabled={exporting || filtered.length === 0}
+            <button className="cs-tonal sm hist-export" disabled={exporting || filtered.length === 0}
               onClick={async () => {
                 setExporting(true);
                 setNote('');
@@ -261,7 +261,7 @@ export function HistoryPage() {
 
           {history.length > 0 && (
             <div className="hist-export-wrap" ref={menuRef}>
-              <button className="cs-ghost" disabled={filtered.length === 0}
+              <button className="cs-ghost sm" disabled={filtered.length === 0}
                 aria-haspopup="menu" aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((v) => !v)}>
                 <FileText size={14} />
@@ -284,7 +284,7 @@ export function HistoryPage() {
                 <button className="hist-confirm-no" onClick={() => setConfirmClear(false)}>取消</button>
               </div>
             ) : (
-              <button className="cs-ghost" onClick={() => setConfirmClear(true)}>清空历史</button>
+              <button className="cs-text" onClick={() => setConfirmClear(true)}>清空历史</button>
             )
           )}
         </div>
@@ -307,8 +307,7 @@ export function HistoryPage() {
         <div className="empty-tip">
           {q ? `没有匹配「${q}」的记录` : '当前筛选条件下没有记录'}
           {(q || voiceFilter !== 'all' || chipFilter !== 'all' || range !== 'all' || expFilter !== 'all') && (
-            <button className="cs-ghost" style={{ marginLeft: 12, padding: '4px 10px', fontSize: 12 }}
-              onClick={resetFilters}>重置筛选</button>
+            <button className="cs-text" style={{ marginLeft: 8 }} onClick={resetFilters}>重置筛选</button>
           )}
         </div>
       )}

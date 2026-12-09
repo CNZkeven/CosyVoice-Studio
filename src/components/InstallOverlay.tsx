@@ -1,3 +1,4 @@
+import { Check, TriangleAlert, CircleX } from 'lucide-react';
 import { useStudio } from '../store';
 
 const R = 46;
@@ -19,11 +20,11 @@ export function InstallOverlay() {
     <div className="ovl-mask install-ovl" role="dialog" aria-modal="true" aria-label={job.title}>
       <div className="ovl-card install-card">
         <div className="install-ring-wrap">
-          <svg className={`install-ring ${indeterminate ? 'spin-ring' : ''}`} viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
-            <circle className="install-ring-bg" cx="60" cy="60" r={R} />
+          <svg className={`install-ring ${indeterminate ? 'spin-ring' : ''}`} viewBox="0 0 112 112" width="112" height="112" aria-hidden="true">
+            <circle className="install-ring-bg" cx="56" cy="56" r={R} />
             <circle
               className={`install-ring-fg ${job.phase === 'error' ? 'bad' : ''}`}
-              cx="60" cy="60" r={R}
+              cx="56" cy="56" r={R}
               strokeDasharray={`${dash} ${CIRC}`}
               strokeDashoffset={CIRC * 0.25}
             />
@@ -64,13 +65,13 @@ export function AppDialogHost() {
     <div className="ovl-mask dialog-ovl" role="dialog" aria-modal="true" aria-label={title}>
       <div className={`ovl-card dialog-card ${tone}`}>
         <div className={`dialog-mark ${tone}`} aria-hidden="true">
-          {tone === 'ok' ? '✓' : tone === 'warn' ? '!' : '×'}
+          {tone === 'ok' ? <Check size={24} strokeWidth={2.6} /> : tone === 'warn' ? <TriangleAlert size={24} /> : <CircleX size={24} />}
         </div>
         <b className="dialog-title">{title}</b>
         <p className="dialog-msg">{message}</p>
         <div className="dialog-actions">
           {cancelLabel && (
-            <button className="cs-ghost" onClick={dismiss}>{cancelLabel}</button>
+            <button className="cs-text" onClick={dismiss}>{cancelLabel}</button>
           )}
           {restart && (
             <button className="cs-primary" onClick={relaunch}>立即重启</button>

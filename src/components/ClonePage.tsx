@@ -1,9 +1,16 @@
 import { useRef, useState } from 'react';
-import { Upload, Mic, Square, Check } from 'lucide-react';
+import { Upload, Mic, Square, Check, CircleCheck, TriangleAlert } from 'lucide-react';
 import { useStudio } from '../store';
 import * as api from '../api';
 import { toWavFile } from '../wav';
 
+const STEPS = ['提供声音样本', '核对样本文本', '命名并入库'];
+
+/**
+ * 克隆工作台 — a three-step flow with a labelled M3 stepper.
+ * The old version showed three anonymous progress bars, which told the user
+ * nothing about where they were or what came next.
+ */
 export function ClonePage() {
   const { refreshVoices, setView, selectVoice } = useStudio();
   const [step, setStep] = useState(1);
@@ -82,9 +89,18 @@ export function ClonePage() {
 
   return (
     <div className="clone-wrap">
-      <h1 className="cs-h1">克隆工作台</h1>
-      <div className="clone-steps">
-        {[1, 2, 3].map((s) => <span key={s} className={`clone-step ${step >= s ? 'on' : ''}`} />)}
+      <div className="cs-page-head">
+        <h1 className="cs-h1">克隆工作台</h1>
+        <p>提供一段 3~30 秒的清晰人声和它的文字稿，就能得到一个可以反复使用的音色。</p>
+      </div>
+
+      <div className="clone-steps" role="list" aria-label="克隆步骤">
+        {STEPS.map((label, i) => (
+          <div key={label} role="listitem" className={`clone-step ${step >= i + 1 ? 'on' : ''}`}>
+            <i>{step > i + 1 ? <Check size={14} /> : i + 1}</i>
+            {label}
+          </div>
+        ))}
       </div>
 
       <div className="clone-card">
@@ -102,15 +118,15 @@ export function ClonePage() {
           }}
         >
           <Upload />
-          <div>{file ? file.name : '拖拽音频文件到此处，或'}</div>
-          <div style={{ marginTop: 12, display: 'flex', gap: 12, justifyContent: 'center' }}>
-            <label className="cs-ghost" style={{ cursor: 'pointer' }}>
+          <div>{file ? file.name : '把音频文件拖到这里，或者'}</div>
+          <div style={{ marginTop: 14, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <label className="cs-tonal" style={{ cursor: 'pointer' }}>
               选择文件
               <input type="file" accept="audio/*" style={{ display: 'none' }}
                 onChange={(e) => e.target.files?.[0] && acceptFile(e.target.files[0])} />
             </label>
             <button className={`rec-btn ${recording ? 'recording' : ''}`} onClick={recording ? stopRec : startRec}>
-              {recording ? <><Square size={15} />停止录音</> : <><Mic size={15} />开始录音</>}
+              {recording ? <><Square size={18} />停止录音</> : <><Mic size={18} />开始录音</>}
             </button>
           </div>
         </div>
@@ -119,7 +135,7 @@ export function ClonePage() {
             onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} />
         )}
         {file && (
-          <p className="hint" style={{ marginTop: 10 }}>
+          <p className="hint" style={{ marginTop: 12, marginBottom: 0 }}>
             已选择 {file.name}
             {duration > 0 && ` · ${duration.toFixed(1)} 秒`}
             {duration > 30 && ' · 超过 30 秒会被截断'}
@@ -128,33 +144,38 @@ export function ClonePage() {
       </div>
 
       <div className="clone-grid">
-      <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
-        <h3>第二步 · 核对样本文本</h3>
-        <p className="hint">输入与音频内容完全一致的文字（用于对齐声音特征）。</p>
-        <div className="clone-field">
-          <textarea value={promptText} onChange={(e) => setPromptText(e.target.value)}
-            placeholder="例如：希望你以后能够做的比我还好呦。" />
+        <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
+          <h3>第二步 · 核对样本文本</h3>
+          <p className="hint">输入与音频内容完全一致的文字（用于对齐声音特征）。</p>
+          <div className="clone-field" style={{ marginBottom: 0 }}>
+            <textarea value={promptText} onChange={(e) => setPromptText(e.target.value)}
+              placeholder="例如：希望你以后能够做的比我还好呦。" aria-label="样本文本" />
+          </div>
         </div>
-      </div>
 
-      <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
-        <h3>第三步 · 命名并入库</h3>
-        <div className="clone-field">
-          <label>音色名称</label>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：我的主播腔" />
+        <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
+          <h3>第三步 · 命名并入库</h3>
+          <div className="clone-field">
+            <label>音色名称</label>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：我的主播腔" />
+          </div>
+          <div className="clone-field">
+            <label>标签（空格分隔，最多 4 个）</label>
+            <input type="text" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="例如：中文 男 沉稳" />
+          </div>
+          {error && <p className="clone-msg err"><TriangleAlert size={18} />{error}</p>}
+          <div className="clone-actions">
+            <button className="cs-primary" onClick={submit} disabled={busy || !file}>
+              <Check size={18} />{busy ? (busyText || '处理中…') : '完成克隆'}
+            </button>
+          </div>
+          {step === 4 && (
+            <p className="clone-msg ok">
+              <CircleCheck size={18} />克隆完成，已设为当前音色。
+              <button className="cs-text" onClick={() => setView('square')}>去声音广场</button>
+            </p>
+          )}
         </div>
-        <div className="clone-field">
-          <label>标签（空格分隔，最多 4 个）</label>
-          <input type="text" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="例如：中文 男 沉稳" />
-        </div>
-        {error && <p style={{ color: '#E8695A', fontSize: 13, marginBottom: 10 }}>{error}</p>}
-        <div className="clone-actions">
-          <button className="cs-primary" onClick={submit} disabled={busy || !file} style={{ opacity: busy ? 0.6 : 1 }}>
-            <Check size={14} />{busy ? (busyText || '处理中…') : '完成克隆'}
-          </button>
-        </div>
-        {step === 4 && <p style={{ color: '#4EB85C', fontSize: 13, marginTop: 12 }}>克隆完成！已设为当前音色，去声音广场看看吧。</p>}
-      </div>
       </div>
     </div>
   );

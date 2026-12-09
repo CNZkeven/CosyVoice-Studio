@@ -1,43 +1,105 @@
-import { ChevronRight } from 'lucide-react';
+import { AudioLines, Mic, Search, X, Sparkles } from 'lucide-react';
 import { useStudio } from '../store';
 import { CAT_LABELS } from '../types';
 import { VoiceCard } from './VoiceCard';
 
+/**
+ * 声音广场 — the browse surface.
+ *
+ * Two things moved here from chrome that used to hide them:
+ *  - the search field (it only ever filtered this page, so it now sits here)
+ *  - "我的音色" (the old sidebar list) — clones and favourites belong next to
+ *    the rest of the voices, not in a 248px rail nobody scrolls.
+ */
 export function VoiceSquare() {
-  const { voices, search, setView } = useStudio();
+  const { voices, search, setSearch, setView } = useStudio();
   const q = search.trim().toLowerCase();
   const filtered = q
     ? voices.filter((v) => v.name.toLowerCase().includes(q) || v.tags.join(' ').toLowerCase().includes(q))
     : voices;
-  const cats = ['hot', 'dialect', 'lang', 'emo', 'user'].filter((c) => filtered.some((v) => v.cat === c));
+
+  const mine = filtered.filter((v) => v.source === 'user' || v.favorite);
+  const cats = ['hot', 'dialect', 'lang', 'emo'].filter((c) => filtered.some((v) => v.cat === c));
+  const searching = q.length > 0;
 
   return (
-    <div>
-      <h1 className="cs-h1">让文字栩栩如「声」</h1>
+    <div className="cs-page">
+      <div className="cs-page-head">
+        <h1 className="cs-h1">让文字栩栩如「声」</h1>
+        <p>挑一个音色，在下方输入一句话就能合成。克隆自己的声音只要 3 秒样本。</p>
+      </div>
 
       <div className="cs-banners">
         <button className="cs-banner cs-bn1" onClick={() => setView('stream')}>
-          <div className="cs-bn-art" aria-hidden="true"><i /><i /><i /></div>
-          <div className="cs-bn-txt"><b>流式合成</b><span>配置参数、管理接口，边生成边播放 →</span></div>
+          <span className="cs-bn-icon"><AudioLines size={26} /></span>
+          <span className="cs-bn-txt"><b>流式合成</b><span>配置参数、管理接口，边生成边播放</span></span>
+          <span className="cs-bn-art" aria-hidden="true"><i /><i /></span>
         </button>
         <button className="cs-banner cs-bn2" onClick={() => setView('clone')}>
-          <div className="cs-bn-art" aria-hidden="true"><i /><i /><i /></div>
-          <div className="cs-bn-txt"><b>声音克隆</b><span>3 秒样本，你的声音随身携带 →</span></div>
+          <span className="cs-bn-icon"><Mic size={26} /></span>
+          <span className="cs-bn-txt"><b>声音克隆</b><span>3 秒样本，你的声音随身携带</span></span>
+          <span className="cs-bn-art" aria-hidden="true"><i /><i /></span>
         </button>
       </div>
 
-      {cats.length === 0 && <div className="empty-tip">没有匹配「{search}」的音色</div>}
+      <div className="cs-sec">
+        <div className="cs-sec-head">
+          <h2>音色库</h2>
+          <span>{filtered.length} 个音色</span>
+        </div>
+        <div className="cs-searchbar">
+          <Search size={20} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="搜索音色名称或标签（方言、情绪、语种…）"
+            aria-label="搜索音色"
+          />
+          {searching && (
+            <button className="cs-iconbtn" onClick={() => setSearch('')} aria-label="清除搜索"><X size={18} /></button>
+          )}
+        </div>
+      </div>
+
+      {filtered.length === 0 && (
+        <div className="empty-tip">
+          没有匹配「{search}」的音色
+          <button className="cs-text" style={{ marginLeft: 8 }} onClick={() => setSearch('')}>清除搜索</button>
+        </div>
+      )}
+
+      {mine.length > 0 && (
+        <section className="cs-sec">
+          <div className="cs-sec-head">
+            <h2>我的音色</h2>
+            <span>克隆与收藏 · {mine.length} 个</span>
+          </div>
+          <div className="cs-grid">
+            {mine.map((v) => <VoiceCard key={`mine-${v.id}`} voice={v} />)}
+          </div>
+        </section>
+      )}
+
       {cats.map((cat) => (
         <section className="cs-sec" key={cat}>
           <div className="cs-sec-head">
             <h2>{CAT_LABELS[cat] || cat}</h2>
-            <button className="cs-more">发现更多 <ChevronRight size={14} /></button>
+            <span>{filtered.filter((v) => v.cat === cat).length} 个</span>
           </div>
-          <div className={cat === 'hot' ? 'cs-grid' : 'cs-row'}>
+          <div className="cs-grid">
             {filtered.filter((v) => v.cat === cat).map((v) => <VoiceCard key={v.id} voice={v} />)}
           </div>
         </section>
       ))}
+
+      {!searching && mine.length === 0 && (
+        <div className="hist-empty" style={{ marginTop: 8 }}>
+          <div className="hist-empty-art"><Sparkles size={32} /></div>
+          <b>还没有自己的音色</b>
+          <span>克隆一段 3 秒的人声，或者在卡片上点收藏，它就会出现在这里。</span>
+          <button className="cs-primary" onClick={() => setView('clone')}>去克隆</button>
+        </div>
+      )}
     </div>
   );
 }

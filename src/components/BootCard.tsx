@@ -90,8 +90,8 @@ export function BootCard() {
 
       {bad && (
         <div className="boot-actions">
-          <button className="cs-primary" onClick={() => { void ensureBackend(); }}>重试</button>
-          <button className="cs-ghost" onClick={() => { void window.studio?.backend.openLog(); }}>打开日志</button>
+          <button className="cs-primary sm" onClick={() => { void ensureBackend(); }}>重试</button>
+          <button className="cs-ghost sm" onClick={() => { void window.studio?.backend.openLog(); }}>打开日志</button>
         </div>
       )}
     </div>

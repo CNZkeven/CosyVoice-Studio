@@ -1,0 +1,270 @@
+// M3 redesign visual + structural smoke test over CDP.
+//
+//   npx vite preview --port 4174 &
+//   msedge --headless=new --remote-debugging-port=9226 about:blank &
+//   node scripts/m3-smoke.mjs http://localhost:4174/ 9226 ./ui-shots
+//
+// Seeds fake voices/history so every page has content, then asserts the M3
+// anatomy (rail, top app bar, cards, FAB, dialogs) and captures screenshots.
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PAGE_URL = process.argv[2] || 'http://localhost:4174/';
+const PORT = process.argv[3] || '9226';
+const OUT_DIR = process.argv[4] || path.resolve('ui-shots');
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+const list = await (await fetch(`http://localhost:${PORT}/json/list`)).json();
+const target = list.find((t) => t.type === 'page');
+if (!target) throw new Error('no page target');
+
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+
+let nextId = 0;
+const pending = new Map();
+ws.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.id && pending.has(msg.id)) {
+    const { resolve, reject } = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+    else resolve(msg.result);
+  }
+};
+const send = (method, params = {}) => {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+};
+async function evaluate(expression, userGesture = false) {
+  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + JSON.stringify(r.exceptionDetails.exception?.description || ''));
+  return r.result.value;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function shot(name) {
+  const { data } = await send('Page.captureScreenshot', { format: 'png' });
+  const file = path.join(OUT_DIR, name);
+  fs.writeFileSync(file, Buffer.from(data, 'base64'));
+  return file;
+}
+
+await send('Page.enable');
+await send('Runtime.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 920, deviceScaleFactor: 1, mobile: false });
+await send('Page.navigate', { url: PAGE_URL });
+await sleep(2400);
+
+const VOICES = [
+  { id: 'v1', name: '温柔女声', tags: ['中文', '温柔', '治愈'], cat: 'hot', hue: 24, art: 'bars', duration: 6, plays: '12.4万', favorite: false, source: 'preset' },
+  { id: 'v2', name: '磁性男声', tags: ['中文', '磁性', '沉稳'], cat: 'hot', hue: 210, art: 'rings', duration: 6, plays: '8.1万', favorite: true, source: 'preset' },
+  { id: 'v3', name: '粤语阿明', tags: ['粤语', '亲切'], cat: 'dialect', hue: 150, art: 'petals', duration: 6, plays: '3.2万', favorite: false, source: 'preset' },
+  { id: 'v4', name: '川妹子', tags: ['四川话', '活泼'], cat: 'dialect', hue: 340, art: 'dots', duration: 6, plays: '2.7万', favorite: false, source: 'preset' },
+  { id: 'v5', name: 'English Ava', tags: ['英语', '自然'], cat: 'lang', hue: 265, art: 'sunburst', duration: 6, plays: '5.6万', favorite: false, source: 'preset' },
+  { id: 'v6', name: '开心果', tags: ['开心', '活泼'], cat: 'emo', hue: 48, art: 'zigzag', duration: 6, plays: '1.9万', favorite: false, source: 'preset' },
+  { id: 'v7', name: '我的主播腔', tags: ['中文', '我的'], cat: 'user', hue: 12, art: 'bars', duration: 6, plays: '新', favorite: true, source: 'user' },
+];
+
+const seed = await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  localStorage.setItem('cosy-studio-theme', 'light');
+  window.__cosy.setState({
+    voices: ${JSON.stringify(VOICES)},
+    currentVoiceId: 'v1',
+    models: [{ id: 'llm.rl.pt', label: 'CosyVoice3 · RL', file: 'llm.rl.pt', size_gb: 1.9 }, { id: 'llm.pt', label: 'CosyVoice3 · Base', file: 'llm.pt', size_gb: 1.9 }],
+    health: { status: 'ok', model: 'llm.rl.pt', loaded: true, device: 'cuda', warmup: 'ready' },
+    serverOnline: true, serverPhase: 'ready',
+    devices: [{ id: 'auto', label: '自动选择', available: true }, { id: 'cuda:0', label: 'GPU 0', name: 'NVIDIA RTX 4070', available: true }],
+    activeDevice: 'cuda', devicePref: 'auto', resident: 'cuda', keepMode: 'always',
+    sysInfo: { os: 'Windows 11', cpu: { name: 'AMD Ryzen 7', cores: 16 }, ram_gb: 32, gpus: [{ index: 0, name: 'NVIDIA RTX 4070', vram_gb: 8, vram_used_gb: 6, vram_total_gb: 8, util_pct: 35 }], driver: '560.94', cuda_runtime: '12.1', rocm: '', pytorch: '2.5.1+cu121', onnxruntime: '1.19', torch_alloc_gb: 5.4 },
+    serviceConfig: { tts_enabled: true, listen: 'local', port: 51701, configured_port: 51701, restart_required: false, auth_enabled: false, default_voice_id: '', urls: { local: 'http://127.0.0.1:51701', lan: '', lan_ip: '192.168.1.5' }, gen_defaults: { stream: true, speed: 1.0, top_k: 25, flow_steps: 10, max_ratio: 20, min_ratio: 2, sent_min_len: 18, text_frontend: true } },
+    history: [
+      { id: 'h1', voiceId: 'v1', voiceName: '温柔女声', hue: 24, art: 'bars', text: '收到好友从远方寄来的生日礼物，那份意外的惊喜让我心中充满了甜蜜的快乐。', chips: ['开心'], duration: 6, createdAt: Date.now() - 3600000 },
+      { id: 'h2', voiceId: 'v2', voiceName: '磁性男声', hue: 210, art: 'rings', text: '第二段合成记录，用来验证列表与筛选。', chips: ['语速慢'], duration: 4, createdAt: Date.now() - 90000000, exportedAt: Date.now() - 80000000 },
+    ],
+    status: 'idle', hasAudio: true, waveBars: Array.from({ length: 48 }, (_, i) => 0.2 + 0.6 * Math.abs(Math.sin(i / 5))), timeLabel: '00:03 / 00:06',
+    lastMetrics: { first_ms: 320, total_ms: 2100, duration: 6, rtf: 0.35 },
+  });
+  return 'seeded';
+})()`);
+await sleep(700);
+
+const problems = [];
+const shots = [];
+
+const anatomy = await evaluate(`(() => {
+  const q = (s) => document.querySelector(s);
+  const rail = q('.cs-side');
+  const item = q('.cs-nav-item');
+  const ind = q('.cs-nav-item .cs-nav-ind');
+  const bar = q('.cs-titlebar');
+  const fab = q('.cs-gen');
+  const cs = (el) => (el ? getComputedStyle(el) : null);
+  const app = q('#app');
+  return {
+    railWidth: rail ? Math.round(rail.getBoundingClientRect().width) : 0,
+    railBg: cs(rail)?.backgroundColor || '',
+    navCount: document.querySelectorAll('.cs-nav-item').length,
+    navLabels: [...document.querySelectorAll('.cs-nav-item')].map((b) => b.textContent.trim()),
+    indRadius: cs(ind)?.borderRadius || '',
+    indSize: ind ? [Math.round(ind.getBoundingClientRect().width), Math.round(ind.getBoundingClientRect().height)] : [],
+    barHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
+    fabRadius: cs(fab)?.borderRadius || '',
+    fabSize: fab ? [Math.round(fab.getBoundingClientRect().width), Math.round(fab.getBoundingClientRect().height)] : [],
+    fabBg: cs(fab)?.backgroundColor || '',
+    searchInBar: !!q('.cs-titlebar .cs-search'),
+    searchOnPage: !!q('.cs-page .cs-searchbar'),
+    bodyBg: cs(app)?.backgroundColor || '',
+    cards: document.querySelectorAll('.cs-card').length,
+    mine: !!q('.cs-page .cs-sec h2') && [...document.querySelectorAll('.cs-page .cs-sec h2')].map((h) => h.textContent),
+  };
+})()`);
+
+if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
+if (anatomy.navCount !== 5) problems.push('expected 5 rail destinations, got ' + anatomy.navCount);
+if (anatomy.indRadius !== '999px') problems.push('nav indicator is not a pill: ' + anatomy.indRadius);
+if (anatomy.indSize[0] !== 56 || anatomy.indSize[1] !== 32) problems.push('nav indicator is not 56x32: ' + anatomy.indSize);
+if (anatomy.searchInBar) problems.push('global search still in the top app bar');
+if (!anatomy.searchOnPage) problems.push('search bar missing on the square page');
+if (anatomy.fabSize[0] !== 56 || anatomy.fabSize[1] !== 56) problems.push('FAB is not 56x56: ' + anatomy.fabSize);
+if (!anatomy.mine.includes('我的音色')) problems.push('"我的音色" section missing from the square page: ' + anatomy.mine);
+shots.push(await shot('30-m3-square.png'));
+
+// selected voice badge
+const selBadge = await evaluate(`document.querySelector('.cs-card.sel .cv-badge')?.textContent || ''`);
+if (!/使用中/.test(selBadge)) problems.push('selected voice badge missing: ' + selBadge);
+
+// open the composer editor
+await evaluate(`(() => { document.querySelector('.cs-input').click(); return true; })()`, true);
+await sleep(500);
+const editor = await evaluate(`(() => {
+  const ed = document.querySelector('.cs-editor');
+  if (!ed) return { found: false };
+  const r = ed.getBoundingClientRect();
+  return { found: true, radius: getComputedStyle(ed).borderRadius, bottom: Math.round(r.bottom), chips: ed.querySelectorAll('.chip').length, tagBtns: ed.querySelectorAll('.cs-editor-tools button').length };
+})()`);
+if (!editor.found) problems.push('composer editor did not open');
+else {
+  if (editor.radius !== '28px') problems.push('editor is not an M3 sheet: ' + editor.radius);
+  if (editor.chips < 9) problems.push('instruct chips missing: ' + editor.chips);
+}
+shots.push(await shot('31-m3-composer.png'));
+await evaluate(`(() => { document.querySelector('.cs-editor .cs-text').click(); return true; })()`, true);
+await sleep(300);
+
+// voice picker menu
+await evaluate(`(() => { document.querySelector('.cs-cur').click(); return true; })()`, true);
+await sleep(450);
+const pop = await evaluate(`(() => {
+  const p = document.querySelector('.cs-voice-pop');
+  if (!p) return { found: false };
+  return { found: true, radius: getComputedStyle(p).borderRadius, items: p.querySelectorAll('.cs-vitem').length, sections: [...p.querySelectorAll('.cs-voice-pop-sec-head')].map((h) => h.textContent) };
+})()`);
+if (!pop.found || pop.items < 5) problems.push('voice picker missing items: ' + JSON.stringify(pop));
+shots.push(await shot('32-m3-voice-picker.png'));
+await evaluate(`(() => { document.querySelector('.cs-cur').click(); return true; })()`, true);
+await sleep(300);
+
+// stream page
+await evaluate(`(() => { window.__cosy.getState().setView('stream'); return true; })()`, true);
+await sleep(700);
+const stream = await evaluate(`(() => ({
+  sections: [...document.querySelectorAll('.st-sec-head span')].map((s) => s.textContent),
+  master: !!document.querySelector('.st-master'),
+  switches: document.querySelectorAll('.cs-switch').length,
+  knobW: (() => { const k = document.querySelector('.cs-switch.on .cs-switch-knob'); return k ? Math.round(k.getBoundingClientRect().width) : 0; })(),
+  sliders: document.querySelectorAll('input[type=range]').length,
+}))()`);
+if (stream.sections[0] !== '本地试跑') problems.push('stream page does not lead with the test-run card: ' + stream.sections);
+if (stream.knobW !== 24) problems.push('switch handle does not grow to 24px when on: ' + stream.knobW);
+if (stream.sliders < 6) problems.push('sliders missing: ' + stream.sliders);
+shots.push(await shot('33-m3-stream.png'));
+
+// clone page
+await evaluate(`(() => { window.__cosy.getState().setView('clone'); return true; })()`, true);
+await sleep(600);
+const clone = await evaluate(`(() => ({
+  steps: [...document.querySelectorAll('.clone-step')].map((s) => s.textContent.trim()),
+  cards: document.querySelectorAll('.clone-card').length,
+}))()`);
+if (clone.steps.length !== 3) problems.push('clone stepper is not labelled 3 steps: ' + clone.steps);
+shots.push(await shot('34-m3-clone.png'));
+
+// settings page
+await evaluate(`(() => { window.__cosy.getState().setView('settings'); return true; })()`, true);
+await sleep(700);
+const settings = await evaluate(`(() => ({
+  groups: [...document.querySelectorAll('.set-block-head b')].map((b) => b.textContent),
+  radios: document.querySelectorAll('.set-mode').length,
+  sysRows: document.querySelectorAll('.sys-row').length,
+  envCards: document.querySelectorAll('.st-env-card').length,
+}))()`);
+if (settings.groups[0] !== '推理服务') problems.push('settings does not lead with service status: ' + settings.groups);
+if (settings.radios < 5) problems.push('device/keep-mode radio rows missing: ' + settings.radios);
+if (settings.sysRows < 10) problems.push('system info rows missing: ' + settings.sysRows);
+shots.push(await shot('35-m3-settings.png'));
+
+// history page
+await evaluate(`(() => { window.__cosy.getState().setView('history'); return true; })()`, true);
+await sleep(700);
+const history = await evaluate(`(() => ({
+  rows: document.querySelectorAll('.hist-row').length,
+  groups: [...document.querySelectorAll('.hist-group-head b')].map((b) => b.textContent),
+  selects: [...document.querySelectorAll('.hist-select select')].map((s) => s.getAttribute('aria-label')),
+  exported: document.querySelectorAll('.hist-exported').length,
+}))()`);
+if (history.rows !== 2) problems.push('history rows missing: ' + history.rows);
+if (history.selects.length < 3) problems.push('history filters missing: ' + history.selects);
+shots.push(await shot('36-m3-history.png'));
+
+// dialog
+await evaluate(`(() => { window.__cosy.getState().showDialog({ tone: 'warn', title: '安装包名称不符合规范', message: '当前文件：cosy_env_backup.7z\\n官方命名：CosyVoice_Env_GPU_<版本>.7z', confirmLabel: '仍要安装', cancelLabel: '取消' }); return true; })()`);
+await sleep(450);
+const dlg = await evaluate(`(() => {
+  const c = document.querySelector('.dialog-card');
+  if (!c) return { found: false };
+  return { found: true, radius: getComputedStyle(c).borderRadius, mark: !!c.querySelector('.dialog-mark svg'), buttons: [...c.querySelectorAll('.dialog-actions button')].map((b) => b.textContent.trim()), justify: getComputedStyle(c.querySelector('.dialog-actions')).justifyContent };
+})()`);
+if (!dlg.found) problems.push('dialog missing');
+else {
+  if (dlg.radius !== '28px') problems.push('dialog radius is not 28px: ' + dlg.radius);
+  if (!dlg.mark) problems.push('dialog has no icon');
+  if (!/end$/.test(dlg.justify)) problems.push('dialog actions are not end-aligned: ' + dlg.justify);
+}
+shots.push(await shot('37-m3-dialog.png'));
+await evaluate(`(() => { window.__cosy.getState().closeDialog(); return true; })()`);
+await sleep(250);
+
+// dark theme sweep
+await evaluate(`(() => { const st = window.__cosy.getState(); if (st.theme !== 'dark') st.toggleTheme(); st.setView('square'); return true; })()`, true);
+await sleep(700);
+const dark = await evaluate(`(() => ({
+  bodyBg: getComputedStyle(document.querySelector('#app')).backgroundColor,
+  onSurface: getComputedStyle(document.querySelector('#app')).color,
+  cardBg: getComputedStyle(document.querySelector('.cs-card')).backgroundColor,
+}))()`);
+if (dark.bodyBg === anatomy.bodyBg) problems.push('dark theme did not change the surface colour');
+shots.push(await shot('38-m3-square-dark.png'));
+
+await evaluate(`(() => { const st = window.__cosy.getState(); st.setView('settings'); return true; })()`, true);
+await sleep(600);
+shots.push(await shot('39-m3-settings-dark.png'));
+
+// narrow window: rail must stay, content must not overflow horizontally
+await send('Emulation.setDeviceMetricsOverride', { width: 1080, height: 800, deviceScaleFactor: 1, mobile: false });
+await evaluate(`(() => { const st = window.__cosy.getState(); if (st.theme === 'dark') st.toggleTheme(); st.setView('square'); return true; })()`, true);
+await sleep(700);
+const narrow = await evaluate(`(() => ({
+  overflow: document.querySelector('.cs-main').scrollWidth - document.querySelector('.cs-main').clientWidth,
+  rail: Math.round(document.querySelector('.cs-side').getBoundingClientRect().width),
+}))()`);
+if (narrow.overflow > 2) problems.push('horizontal overflow at 1080px: ' + narrow.overflow);
+shots.push(await shot('40-m3-narrow.png'));
+
+console.log(JSON.stringify({ seed, anatomy, editor, pop, stream, clone, settings, history, dlg, dark, narrow, problems, shots }, null, 2));
+ws.close();
+process.exit(problems.length ? 1 : 0);

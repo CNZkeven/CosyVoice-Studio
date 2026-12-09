@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronUp, PenLine, Play, Pause, Square, AudioWaveform, Download, History as HistoryIcon, Check } from 'lucide-react';
+import { ChevronUp, PenLine, Play, Pause, Square, AudioWaveform, Download, History as HistoryIcon, Check, X } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { INSTRUCT_CHIPS, TAG_INSERTS, CAT_LABELS } from '../types';
 
 const BARS = 48;
 
+/**
+ * Docked composer + player.
+ *
+ * Left: current voice (opens the picker). Middle: the text you are about to
+ * synthesise (opens the full editor). Right: playback of the last result and
+ * the primary FAB. The FAB is the only filled primary action on the bar, so
+ * "where do I click to make sound" has exactly one answer.
+ */
 export function BottomBar() {
   const {
     voices, currentVoiceId, selectVoice, text, setText, chips, toggleChip,
@@ -18,14 +26,20 @@ export function BottomBar() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [voicePopOpen, setVoicePopOpen] = useState(false);
   const voicePopRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!voicePopOpen) return;
     const close = (e: MouseEvent) => {
       if (voicePopRef.current && !voicePopRef.current.contains(e.target as Node)) setVoicePopOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setVoicePopOpen(false); };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [voicePopOpen]);
 
   const generating = status === 'generating';
@@ -40,6 +54,8 @@ export function BottomBar() {
     { id: 'lang', label: CAT_LABELS.lang, items: voices.filter((v) => v.cat === 'lang') },
     { id: 'emo', label: CAT_LABELS.emo, items: voices.filter((v) => v.cat === 'emo') },
   ].filter((s) => s.items.length > 0);
+
+  const canGenerate = serverOnline && (text.trim().length > 0 || generating);
 
   return (
     <div className="cs-bar">
@@ -59,7 +75,7 @@ export function BottomBar() {
               <b>{voice.name}</b>
               <span>{voice.tags.join(' · ')}</span>
             </span>
-            <ChevronUp size={15} className="cs-cur-chevron" />
+            <ChevronUp size={18} className="cs-cur-chevron" />
           </button>
           {voicePopOpen && (
             <div className="cs-voice-pop" role="listbox" aria-label="音色列表">
@@ -86,7 +102,7 @@ export function BottomBar() {
                           <b>{v.name}</b>
                           <span>{v.tags.join(' · ')}</span>
                         </span>
-                        {v.id === currentVoiceId && <Check size={14} className="cs-vitem-check" />}
+                        {v.id === currentVoiceId && <Check size={18} className="cs-vitem-check" />}
                       </button>
                     ))}
                   </div>
@@ -97,58 +113,63 @@ export function BottomBar() {
         </div>
       )}
 
-      <div className="cs-mid">
+      <div className="cs-mid" ref={editorRef}>
         {editorOpen && (
           <div className="cs-editor" onClick={(e) => e.stopPropagation()}>
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void generate(); }}
-              rows={3} autoFocus
+              rows={4} autoFocus
+              placeholder="输入要合成的内容…"
+              aria-label="合成文本"
             />
+            <div className="cs-editor-chips">
+              <span className="cs-tool-label">语气</span>
+              {INSTRUCT_CHIPS.map((c) => (
+                <button key={c.label} type="button" className={`chip ${chips.includes(c.label) ? 'on' : ''}`}
+                  aria-pressed={chips.includes(c.label)}
+                  onClick={() => toggleChip(c.label, c.group)}>{c.label}</button>
+              ))}
+            </div>
             <div className="cs-editor-tools">
               <span className="cs-tool-label">插入</span>
               {TAG_INSERTS.map((t) => (
                 <button key={t.label} type="button" onClick={() => insertTag(t.tag)}>{t.label}</button>
               ))}
             </div>
-            <div className="cs-editor-chips">
-              <span className="cs-tool-label">指令</span>
-              {INSTRUCT_CHIPS.map((c) => (
-                <button key={c.label} type="button" className={`chip ${chips.includes(c.label) ? 'on' : ''}`}
-                  onClick={() => toggleChip(c.label, c.group)}>{c.label}</button>
-              ))}
-            </div>
             <div className="cs-editor-foot">
-              <span>Ctrl+Enter 合成 · 右侧播放键试听已合成语音</span>
+              <span>Ctrl + Enter 立即合成</span>
               <div className="cs-editor-actions">
-                <button className="cs-collapse" onClick={() => setEditorOpen(false)}>收起</button>
+                <button className="cs-text" onClick={() => setEditorOpen(false)}>
+                  <X size={18} />收起
+                </button>
                 <button
-                  className={`st-generate st-gen-inline ${generating ? 'stop' : ''}`}
-                  disabled={!serverOnline || (!text.trim() && !generating)}
+                  className={`cs-primary ${generating ? 'stop' : ''}`}
+                  disabled={!canGenerate}
                   onClick={() => void generate()}
                 >
-                  {generating ? <><Square size={14} />停止</> : <><AudioWaveform size={14} />开始合成</>}
+                  {generating ? <><Square size={18} />停止</> : <><AudioWaveform size={18} />开始合成</>}
                 </button>
               </div>
             </div>
           </div>
         )}
-        <button className="cs-input" onClick={() => setEditorOpen(!editorOpen)}>
-          <PenLine size={14} />
-          <span className="cs-input-text">{text.length > 46 ? text.slice(0, 46) + '…' : text}</span>
+        <button className="cs-input" onClick={() => setEditorOpen(!editorOpen)} aria-expanded={editorOpen}>
+          <PenLine size={18} />
+          <span className="cs-input-text">{text.length > 60 ? text.slice(0, 60) + '…' : text || '输入要合成的内容…'}</span>
           <span className="cs-input-chips">
-            {chips.map((c) => <span key={c} className="cs-tag">{c}</span>)}
+            {chips.map((c) => <span key={c} className="cs-tag hl">{c}</span>)}
           </span>
         </button>
       </div>
 
       <div className="cs-out">
         <button id="cs-play" className={paused || !playing ? 'paused' : ''} disabled={!hasAudio && !playing}
-          onClick={playing || paused ? togglePlay : replay} aria-label="播放已合成语音">
-          {playing && !paused ? <Pause size={16} /> : <Play size={16} />}
+          onClick={playing || paused ? togglePlay : replay} aria-label="播放已合成语音" title="播放已合成语音">
+          {playing && !paused ? <Pause size={18} /> : <Play size={18} />}
         </button>
-        <div className="cs-wave cs-wave-lg" aria-hidden="true">
+        <div className="cs-wave" aria-hidden="true">
           {waveBars.map((h, i) => {
             let cls = '';
             if (generating) {
@@ -164,10 +185,29 @@ export function BottomBar() {
           })}
         </div>
         <span className="cs-time" aria-live="polite">{timeLabel}</span>
-        {generating && <span className="cs-gen-badge">生成中 {(genProgress * 100).toFixed(0)}%</span>}
-        <button className="cs-iconbtn" onClick={downloadWav} disabled={!hasAudio} aria-label="下载 WAV"><Download size={16} /></button>
-        <button className="cs-iconbtn" onClick={() => setHistoryOpen(true)} aria-label="历史队列"><HistoryIcon size={16} /></button>
+        {generating && <span className="cs-gen-badge">{(genProgress * 100).toFixed(0)}%</span>}
+        <button className="cs-iconbtn" onClick={downloadWav} disabled={!hasAudio} aria-label="下载 WAV" title="下载 WAV"><Download size={20} /></button>
+        <button className="cs-iconbtn" onClick={() => setHistoryOpen(true)} aria-label="历史队列" title="历史队列"><HistoryIcon size={20} /></button>
       </div>
+
+      <button
+        className={`cs-gen ${generating ? 'stop' : ''}`}
+        disabled={!canGenerate}
+        onClick={() => void generate()}
+        aria-label={generating ? '停止合成' : '开始合成'}
+        title={generating ? '停止合成' : serverOnline ? '开始合成' : '后端未连接'}
+      >
+        {generating && (
+          <svg className="cs-ring" viewBox="0 0 66 66" aria-hidden="true">
+            <circle className="cs-ring-track" cx="33" cy="33" r="31" />
+            <circle
+              className="cs-ring-fill" cx="33" cy="33" r="31"
+              strokeDashoffset={194 - 194 * genProgress}
+            />
+          </svg>
+        )}
+        {generating ? <span className="sq" /> : <AudioWaveform size={24} />}
+      </button>
     </div>
   );
 }

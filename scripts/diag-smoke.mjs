@@ -53,7 +53,7 @@ await sleep(2200);
 
 // open 设置
 await evaluate(`(() => {
-  const items = [...document.querySelectorAll('.side-nav-item, nav a, aside *')];
+  const items = [...document.querySelectorAll('.cs-nav-item')];
   const el = items.find((n) => (n.textContent || '').trim() === '设置');
   if (el) el.click();
   return !!el;
