@@ -185,8 +185,8 @@ const del = await evaluate(`(() => {
 })()`);
 if (delCount.btns !== delCount.cards) problems.push('voice cards without a remove button: ' + delCount.btns + '/' + delCount.cards);
 if (!/移除|删除/.test(del.title)) problems.push('remove button did not ask for confirmation: ' + JSON.stringify(del.title));
-if (!/预设音色/.test(del.msg)) problems.push('preset removal does not explain that files are kept: ' + JSON.stringify(del.msg));
-if (del.confirm.trim() !== '移除') problems.push('preset removal is not labelled 移除: ' + JSON.stringify(del.confirm));
+if (!/预设音色/.test(del.msg)) problems.push('preset removal does not explain what happens to the files: ' + JSON.stringify(del.msg));
+if (del.confirm.trim() !== '彻底删除') problems.push('preset removal is not labelled 彻底删除 (real deletion, not hide): ' + JSON.stringify(del.confirm));
 await evaluate(`(() => { document.querySelector('.dialog-actions .cs-text')?.click(); return null; })()`);
 await sleep(300);
 if (await evaluate(`!!document.querySelector('.dialog-card')`)) problems.push('remove dialog did not close on cancel');
@@ -238,7 +238,7 @@ const composer = await evaluate(`(() => {
     ddBtn: !!document.querySelector('.synth-chip-row .cs-dd-btn'),
     custom: !!document.querySelector('.synth-input[aria-label="自定义指令"]'),
     params: !!document.querySelector('.synth-disclose'),
-    streamSw: !!document.querySelector('.synth-stream-head .cs-switch'),
+    streamSwGone: !document.querySelector('.synth-stream-head'),
     seed: !!document.querySelector('.synth-input[aria-label="随机种子"]'),
     flag: document.querySelector('.synth-flag')?.textContent || '',
     railActive: document.querySelector('.cs-nav-item.active')?.textContent.trim() || '',
@@ -256,7 +256,7 @@ else {
   if (composer.chips < 18) problems.push('tone chips are too thin — the reference webui exposes many more: ' + composer.chips);
   if (!composer.custom) problems.push('free-form instruct field missing');
   if (!composer.params) problems.push('per-synthesis parameter panel missing');
-  if (!composer.streamSw) problems.push('standalone streaming switch missing on the composer');
+  if (!composer.streamSwGone) problems.push('streaming switch still lives on the composer (it belongs to the service page)');
   if (!composer.seed) problems.push('seed control missing');
   if (composer.flag !== '跟随服务默认') problems.push('parameter panel does not show its default state: ' + composer.flag);
   if (composer.tags < 5) problems.push('insert tags missing on the composer page: ' + composer.tags);
@@ -536,6 +536,9 @@ await evaluate(`(() => { window.__cosy.getState().setView('stream'); return true
 await sleep(700);
 const stream = await evaluate(`(() => ({
   sections: [...document.querySelectorAll('.st-sec-head span')].map((s) => s.textContent.trim()).filter(Boolean),
+  collapsed: [...document.querySelectorAll('.st-sec')].filter((s) => s.classList.contains('collapsed'))
+    .map((s) => s.querySelector('.st-sec-head span')?.textContent.trim()),
+  streamRow: [...document.querySelectorAll('.st-sec')].some((s) => s.textContent.includes('流式输出')),
   master: !!document.querySelector('.st-master'),
   masterPos: (() => { const m = document.querySelector('.st-master'); return m ? getComputedStyle(m).position : ''; })(),
   reorderToggle: !!document.querySelector('.st-reorder-ctl'),
@@ -554,6 +557,10 @@ if (stream.sections.includes('合成记录')) problems.push('stream page still s
 if (stream.sections[0] !== 'API 入口') problems.push('stream page should lead with the API entry card: ' + stream.sections);
 if (stream.sections.includes('合成默认参数')) problems.push('stream page still ships the defaults card that 合成参数 replaces: ' + stream.sections);
 if (stream.sections.includes('本地试跑')) problems.push('stream page still ships the duplicate test-run card: ' + stream.sections);
+if (!stream.streamRow) problems.push('streaming default switch missing from the service page');
+// only API 入口 + API 鉴权 start expanded; the other three fold away
+if (JSON.stringify([...stream.collapsed].sort()) !== JSON.stringify(['服务配置', '接入示例', '运行指标'].sort()))
+  problems.push('stream page default fold state wrong (expect 服务配置/接入示例/运行指标 collapsed): ' + JSON.stringify(stream.collapsed));
 // the master switch must stay in the document flow: sticky left a see-through band
 // floating over the cards while scrolling
 if (stream.masterPos === 'sticky' || stream.masterPos === 'fixed') problems.push('master card should not stick: ' + stream.masterPos);

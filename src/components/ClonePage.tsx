@@ -109,63 +109,67 @@ export function ClonePage() {
         ))}
       </div>
 
-      <div className="clone-card">
-        <h3>
-          第一步 · 提供声音样本
-          <HelpTip
-            label="提供声音样本：查看说明"
-            text="上传 3~30 秒清晰人声，或直接录音。内容尽量自然、无背景噪音；超过 30 秒会被截断。"
-          />
-        </h3>
-        <div
-          className="clone-drop"
-          onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('over'); }}
-          onDragLeave={(e) => e.currentTarget.classList.remove('over')}
-          onDrop={(e) => {
-            e.preventDefault();
-            e.currentTarget.classList.remove('over');
-            const f = e.dataTransfer.files[0];
-            if (f) acceptFile(f);
-          }}
-        >
-          <Upload />
-          <div>{file ? file.name : '把音频文件拖到这里，或者'}</div>
-          <div style={{ marginTop: 14, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <label className="cs-tonal" style={{ cursor: 'pointer' }}>
-              选择文件
-              <input type="file" accept="audio/*" style={{ display: 'none' }}
-                onChange={(e) => e.target.files?.[0] && acceptFile(e.target.files[0])} />
-            </label>
-            <button className={`rec-btn ${recording ? 'recording' : ''}`} onClick={recording ? stopRec : startRec}>
-              {recording ? <><Square size={18} />停止录音</> : <><Mic size={18} />开始录音</>}
-            </button>
-          </div>
-        </div>
-        {audioUrl && (
-          <audio className="clone-audio-preview" src={audioUrl} controls
-            onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} />
-        )}
-        {file && (
-          <p className="hint" style={{ marginTop: 12, marginBottom: 0 }}>
-            已选择 {file.name}
-            {duration > 0 && ` · ${duration.toFixed(1)} 秒`}
-            {duration > 30 && ' · 超过 30 秒会被截断'}
-          </p>
-        )}
-      </div>
-
+      {/* left column carries the sample flow (step 1 + 2); step 3 sits on the
+          right so the upload drop zone no longer stretches across the page */}
       <div className="clone-grid">
-        <div className={`clone-card ${step >= 2 ? '' : 'locked'}`}>
-          <h3>
-            第二步 · 核对样本文本
-            <HelpTip
-              label="核对样本文本：查看说明"
-              text="输入与音频内容完全一致的文字，用于对齐声音特征。文字与录音不符会明显降低克隆质量。"
-            />
-          </h3>
-          <div className="clone-field" style={{ marginBottom: 0 }}>
-            <textarea value={promptText} onChange={(e) => setPromptText(e.target.value)}
-              placeholder="例如：希望你以后能够做的比我还好呦。" aria-label="样本文本" />
+        <div className="clone-col">
+          <div className="clone-card">
+            <h3>
+              第一步 · 提供声音样本
+              <HelpTip
+                label="提供声音样本：查看说明"
+                text="上传 3~30 秒清晰人声，或直接录音。内容尽量自然、无背景噪音；超过 30 秒会被截断。"
+              />
+            </h3>
+            <div
+              className="clone-drop"
+              onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('over'); }}
+              onDragLeave={(e) => e.currentTarget.classList.remove('over')}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.currentTarget.classList.remove('over');
+                const f = e.dataTransfer.files[0];
+                if (f) acceptFile(f);
+              }}
+            >
+              <Upload />
+              <div>{file ? file.name : '把音频文件拖到这里，或者'}</div>
+              <div style={{ marginTop: 14, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <label className="cs-tonal" style={{ cursor: 'pointer' }}>
+                  选择文件
+                  <input type="file" accept="audio/*" style={{ display: 'none' }}
+                    onChange={(e) => e.target.files?.[0] && acceptFile(e.target.files[0])} />
+                </label>
+                <button className={`rec-btn ${recording ? 'recording' : ''}`} onClick={recording ? stopRec : startRec}>
+                  {recording ? <><Square size={18} />停止录音</> : <><Mic size={18} />开始录音</>}
+                </button>
+              </div>
+            </div>
+            {audioUrl && (
+              <audio className="clone-audio-preview" src={audioUrl} controls
+                onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} />
+            )}
+            {file && (
+              <p className="hint" style={{ marginTop: 12, marginBottom: 0 }}>
+                已选择 {file.name}
+                {duration > 0 && ` · ${duration.toFixed(1)} 秒`}
+                {duration > 30 && ' · 超过 30 秒会被截断'}
+              </p>
+            )}
+          </div>
+
+          <div className={`clone-card ${step >= 2 ? '' : 'locked'}`}>
+            <h3>
+              第二步 · 核对样本文本
+              <HelpTip
+                label="核对样本文本：查看说明"
+                text="输入与音频内容完全一致的文字，用于对齐声音特征。文字与录音不符会明显降低克隆质量。"
+              />
+            </h3>
+            <div className="clone-field" style={{ marginBottom: 0 }}>
+              <textarea value={promptText} onChange={(e) => setPromptText(e.target.value)}
+                placeholder="例如：希望你以后能够做的比我还好呦。" aria-label="样本文本" />
+            </div>
           </div>
         </div>
 

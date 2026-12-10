@@ -204,9 +204,10 @@ export async function cloneVoice(file: File, promptText: string, name: string, t
   return r.json();
 }
 
-/** Remove a voice. Clones are deleted, presets are hidden (files stay on disk). */
-export async function deleteVoice(id: string): Promise<{ hidden: boolean }> {
-  const r = await fetch(`${base}/api/voices/${id}`, { method: 'DELETE', headers: authHeaders() });
+/** Remove a voice. `purge` really deletes preset files from disk; without it
+ *  presets are only hidden (files stay, restorable). Clones always go away. */
+export async function deleteVoice(id: string, purge = false): Promise<{ hidden: boolean }> {
+  const r = await fetch(`${base}/api/voices/${id}${purge ? '?purge=1' : ''}`, { method: 'DELETE', headers: authHeaders() });
   if (!r.ok) throw new Error('delete failed');
   const j = await r.json().catch(() => ({}));
   return { hidden: !!j?.hidden };

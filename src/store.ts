@@ -208,7 +208,7 @@ interface StudioState {
   refreshHealth(): Promise<void>;
   refreshVoices(): Promise<void>;
   /** Remove a voice (clones are deleted, presets are hidden). */
-  deleteVoice(id: string): Promise<boolean>;
+  deleteVoice(id: string, purge?: boolean): Promise<boolean>;
   /** Bring removed presets back; no ids restores all of them. */
   restorePresets(ids?: string[]): Promise<number>;
   switchModel(id: string): Promise<void>;
@@ -947,9 +947,9 @@ export const useStudio = create<StudioState>((set, get) => ({
       });
     } catch { /* offline */ }
   },
-  deleteVoice: async (id) => {
+  deleteVoice: async (id, purge) => {
     try {
-      await api.deleteVoice(id);
+      await api.deleteVoice(id, purge);
       await get().refreshVoices();
       return true;
     } catch {

@@ -726,9 +726,6 @@
   border-radius: var(--shape-r); padding: 20px; min-width: 0;
 }
 .synth-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-/* standalone 流式输出 row: the head doubles as the body, so no bottom margin */
-.synth-card-head.synth-stream-head { margin-bottom: 0; }
-.synth-stream-state { margin-left: auto; font-size: 13px; line-height: 18px; color: var(--md-on-surface-variant); }
 .synth-card-icon {
   width: 32px; height: 32px; border-radius: var(--shape-squircle); flex: none;
   display: grid; place-items: center;
@@ -1587,6 +1584,8 @@
 .clone-step.on { background: var(--md-sel-row); color: var(--md-on-surface); }
 .clone-step.on i { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .clone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+/* left column stacks the sample flow (step 1 + 2) while step 3 tops the right */
+.clone-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .clone-card {
   background: var(--md-surface-container-lowest); border: 1px solid var(--md-outline-variant);
   border-radius: var(--shape-r); padding: 24px; margin-bottom: 16px;

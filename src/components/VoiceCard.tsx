@@ -18,20 +18,21 @@ export function VoiceCard({ voice }: { voice: Voice }) {
     } catch { /* preset voices may reject server-side */ }
   };
 
-  // Presets are shipped files, so "delete" hides them and says so; clones are
-  // the user's own samples and really go away. One button, two honest dialogs.
+  // Deletion is real for every voice now: clones lose their own samples,
+  // presets lose the shipped directory (a later reinstall brings the shipped
+  // files back). One button, one honest dialog per kind.
   const askDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
     const preset = voice.source !== 'user';
     showDialog({
       tone: 'warn',
-      title: preset ? `从音色库移除「${voice.name}」` : `删除音色「${voice.name}」`,
+      title: preset ? `删除预设音色「${voice.name}」` : `删除音色「${voice.name}」`,
       message: preset
-        ? '预设音色随安装包提供，移除只是把它从列表里藏起来，文件不会被删。之后可以在音色库标题旁点「恢复已移除的预设」找回来，用它合成过的历史音频也不受影响。'
+        ? '这会从磁盘上永久删除该预设音色的文件，应用内无法恢复。用它合成过的历史音频仍然保留；重装或升级本应用时，预设会随安装包重新出现。'
         : '这会永久删除克隆样本，删掉后无法恢复。用它合成过的历史音频仍然保留。',
-      confirmLabel: preset ? '移除' : '删除',
+      confirmLabel: preset ? '彻底删除' : '删除',
       cancelLabel: '取消',
-      onConfirm: () => { void deleteVoice(voice.id); },
+      onConfirm: () => { void deleteVoice(voice.id, true); },
     });
   };
 
@@ -63,8 +64,8 @@ export function VoiceCard({ voice }: { voice: Voice }) {
         <button
           type="button"
           className="cv-del"
-          aria-label={`删除或移除音色 ${voice.name}`}
-          title={voice.source === 'user' ? '删除这个克隆音色' : '从音色库移除'}
+          aria-label={`删除音色 ${voice.name}`}
+          title={voice.source === 'user' ? '删除这个克隆音色' : '删除这个预设音色'}
           onClick={askDelete}
           onKeyDown={(e) => e.stopPropagation()}
         >

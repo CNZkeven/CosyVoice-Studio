@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AudioWaveform, Play, Pause, Square, Download, Type, UserRound, Check, Server,
-  SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X, BookmarkPlus, Trash2, Waves,
+  SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X, BookmarkPlus, Trash2,
 } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
@@ -63,7 +63,6 @@ export function SynthPage() {
     waveBars, liveBars, playedRatio, timeLabel, paused, hasAudio,
     togglePlay, replay, downloadWav, lastMetrics, setView,
     tonePresets, saveTonePreset, applyTonePreset, deleteTonePreset,
-    serviceConfig, setServiceConfig,
   } = useStudio();
 
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -99,17 +98,6 @@ export function SynthPage() {
     if (!presetName.trim()) return;
     const saved = saveTonePreset(presetName);
     if (saved) { setNaming(false); setPresetName(''); }
-  };
-
-  // 流式输出 is the对外 interface's default — the app's own synthesis always
-  // streams (WS playback), so this switch only shapes what external clients
-  // get when their request does not pass stream explicitly. It used to sit in
-  // the service page's defaults pane, which duplicated the composer knobs and
-  // is gone now; here it stands alone instead of hiding inside 合成参数.
-  const gd = serviceConfig?.gen_defaults;
-  const patchStream = (v: boolean) => {
-    if (!gd) return;
-    void setServiceConfig({ gen_defaults: { ...gd, stream: v } });
   };
 
   const rememberCaret = () => {
@@ -351,20 +339,6 @@ export function SynthPage() {
                 </button>
               ))}
             </div>
-          </div>
-        </section>
-
-        {/* ---------- streaming default for the external API ---------- */}
-        <section className="synth-card">
-          <div className="synth-card-head synth-stream-head">
-            <span className="synth-card-icon"><Waves size={18} /></span>
-            <b>流式输出</b>
-            <HelpTip
-              label="流式输出：查看说明"
-              text="本应用自己的合成始终是流式的（边生成边播放）。这个开关决定「对外服务」接口的默认行为：客户端请求没有显式指定 stream 参数时按这里的值执行——开 = 逐句边生成边推送，关 = 整段合成完一次返回。"
-            />
-            <span className="synth-stream-state">{gd ? (gd.stream ? '逐句边生成边推送' : '整段一次返回') : '—'}</span>
-            <Switch on={!!gd?.stream} disabled={!gd} onChange={patchStream} label="流式输出" />
           </div>
         </section>
 

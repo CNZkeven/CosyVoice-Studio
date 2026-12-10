@@ -142,10 +142,20 @@ export function StreamPage() {
   const patch = async (p: {
     tts_enabled?: boolean; port?: number; api_key?: string;
     auth_enabled?: boolean; default_voice_id?: string;
+    gen_defaults?: ServiceConfig['gen_defaults'];
   }) => {
     setSaving(true);
     await setServiceConfig(p);
     setSaving(false);
+  };
+
+  // 流式输出 shapes what external clients get when their request does not pass
+  // stream explicitly. The app's own synthesis always streams (WS playback),
+  // so this is an external-API concern and lives on this page, not the composer.
+  const gd = cfg?.gen_defaults;
+  const patchStream = (v: boolean) => {
+    if (!gd) return;
+    void patch({ gen_defaults: { ...gd, stream: v } });
   };
 
   const genKey = () => {
@@ -174,6 +184,12 @@ export function StreamPage() {
   // ---------- section bodies ----------
   const apiBody = (
     <>
+      <Field label="流式输出" hint="客户端请求未显式指定 stream 参数时的默认行为；本应用自身合成始终流式">
+        <div className="st-row">
+          <Switch on={!!gd?.stream} disabled={!gd} onChange={patchStream} label="流式输出" />
+          <span className="st-switch-label">{gd ? (gd.stream ? '逐句边生成边推送' : '整段一次返回') : '—'}</span>
+        </div>
+      </Field>
       <Field label="本机地址" hint="供本机其他应用调用">
         <div className="st-row">
           <input readOnly value={cfg?.urls.local || ''} />
@@ -314,7 +330,9 @@ export function StreamPage() {
   };
 
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>({});
-  const toggleSec = (id: string) => setOpenSecs((m) => ({ ...m, [id]: !(m[id] ?? true) }));
+  // API 入口与 API 鉴权是接线时必看的两块，默认展开；其余折叠，页面保持安静
+  const defaultOpen = (id: string) => id === 'api' || id === 'auth';
+  const toggleSec = (id: string) => setOpenSecs((m) => ({ ...m, [id]: !(m[id] ?? defaultOpen(id)) }));
 
   const card = (id: SecId) => {
     const meta = bodies[id];
@@ -326,7 +344,7 @@ export function StreamPage() {
         title={meta.title}
         note={meta.note}
         extra={meta.extra}
-        open={openSecs[id] ?? true}
+        open={openSecs[id] ?? defaultOpen(id)}
         onToggle={() => toggleSec(id)}
       >
         {meta.body}
