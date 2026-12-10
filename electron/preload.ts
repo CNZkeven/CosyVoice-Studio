@@ -78,6 +78,11 @@ contextBridge.exposeInMainWorld('studio', {
     deleteAudio: (id: string) =>
       ipcRenderer.invoke('media:deleteAudio', id) as Promise<{ ok: boolean }>,
     clearAudio: () => ipcRenderer.invoke('media:clearAudio') as Promise<{ ok: boolean }>,
+    saveWallpaper: (data: Uint8Array, ext: string) =>
+      ipcRenderer.invoke('media:saveWallpaper', data, ext) as Promise<{ ok: boolean; ext?: string }>,
+    readWallpaper: () =>
+      ipcRenderer.invoke('media:readWallpaper') as Promise<{ bytes: Uint8Array; ext: string } | null>,
+    clearWallpaper: () => ipcRenderer.invoke('media:clearWallpaper') as Promise<{ ok: boolean }>,
     exportBatch: (items: { name: string; data: Uint8Array }[]) =>
       ipcRenderer.invoke('media:exportBatch', items) as Promise<{
         ok: number;
