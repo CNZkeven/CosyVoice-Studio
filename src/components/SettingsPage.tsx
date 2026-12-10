@@ -480,7 +480,7 @@ export function SettingsPage() {
               value={serverOnline ? 'FastAPI 已连接' : booting ? `启动中${bootSecs ? ` ${bootSecs}s` : '…'}` : '未连接'}
               dot={serverOnline ? 'ok' : booting ? 'warn' : 'bad'}
             />
-            <SysRow label="推理模型" value={modelLabel(health?.model)} />
+            <SysRow label="推理模型" value={`${modelLabel(health?.model)}${health?.model_version?.includes('2512') ? ' · 2512 版' : ''}`} />
             <SysRow label="操作系统" value={sysInfo?.os || ''} />
             <SysRow label="CPU" value={sysInfo ? `${sysInfo.cpu.name} · ${sysInfo.cpu.cores} 线程` : ''} />
             <SysRow label="内存" value={sysInfo ? `${sysInfo.ram_gb} GB` : ''} />

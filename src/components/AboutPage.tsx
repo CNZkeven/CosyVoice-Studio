@@ -157,7 +157,7 @@ export function AboutPage() {
             <span className={`about-dot ${serverOnline ? 'ok' : 'bad'}`} aria-hidden="true" />
             {serverOnline ? '后端已连接' : '后端未连接'}
             <span className="about-sep">·</span>
-            推理模型 {modelLabel(health?.model)}
+            推理模型 {modelLabel(health?.model)}{health?.model_version?.includes('2512') ? ' · 2512 版' : ''}
             {health?.device && <><span className="about-sep">·</span>{health.device}</>}
           </div>
         </div>

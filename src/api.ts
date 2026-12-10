@@ -19,6 +19,9 @@ export const baseUrl = () => base;
 export interface HealthPayload {
   status: string;
   model: string;
+  /** Directory basename of the weights on disk (llm filenames repeat across drops). */
+  model_version?: string;
+  model_dir?: string;
   loaded: boolean;
   device: string;
   /** Warm-up state reported by the server (model load runs in the background). */
