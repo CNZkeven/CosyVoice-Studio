@@ -97,7 +97,7 @@ export interface WindowStudio {
     onMaximized(cb: (max: boolean) => void): void;
   };
   backend: {
-    status(): Promise<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean }>;
+    status(): Promise<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean }>;
     install(archivePath: string, kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string; dir?: string }>;
     uninstall(kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string }>;
     pickArchive(title: string): Promise<{ picked: boolean; path?: string }>;
@@ -126,6 +126,43 @@ export interface WindowStudio {
       dir?: string;
     }>;
   };
+  dl: {
+    plan(refresh?: boolean): Promise<{ ok: boolean; files?: number; lite?: number; full?: number; message?: string }>;
+    start(job: DlJob, variant?: ModelVariant): Promise<{ ok: boolean; message: string; dir?: string }>;
+    pause(): Promise<{ ok: boolean }>;
+    cancel(clean?: boolean): Promise<{ ok: boolean }>;
+    status(): Promise<{
+      running: boolean;
+      last: DlProgress | null;
+      plan: { files: number; lite: number; full: number } | null;
+      modelInstalled: boolean;
+      modelDir: string;
+    }>;
+    onProgress(cb: (p: DlProgress) => void): void;
+  };
+  gpu(): Promise<{ name: string; cuda: boolean; vramMb: number }>;
+  disk(target?: string): Promise<{ ok: boolean; free: number; total: number; message?: string }>;
+}
+
+export type DlJob = 'models' | 'env-gpu';
+export type ModelVariant = 'lite' | 'full';
+
+export type DlPhase = 'listing' | 'download' | 'verify' | 'extract' | 'done' | 'error' | 'paused';
+
+/** Streamed from the main process while a ModelScope download runs. */
+export interface DlProgress {
+  job: DlJob;
+  phase: DlPhase;
+  percent: number;
+  doneBytes: number;
+  totalBytes: number;
+  /** bytes/second, smoothed over the last few seconds */
+  speed: number;
+  etaSec: number;
+  file: string;
+  fileIndex: number;
+  fileCount: number;
+  message?: string;
 }
 
 declare global {

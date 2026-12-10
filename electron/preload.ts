@@ -85,4 +85,42 @@ contextBridge.exposeInMainWorld('studio', {
         dir?: string;
       }>,
   },
+  dl: {
+    plan: (refresh?: boolean) =>
+      ipcRenderer.invoke('dl:plan', { refresh }) as Promise<{
+        ok: boolean; files?: number; lite?: number; full?: number; message?: string;
+      }>,
+    start: (job: 'models' | 'env-gpu', variant?: 'lite' | 'full') =>
+      ipcRenderer.invoke('dl:start', { job, variant }) as Promise<{ ok: boolean; message: string; dir?: string }>,
+    pause: () => ipcRenderer.invoke('dl:pause') as Promise<{ ok: boolean }>,
+    cancel: (clean?: boolean) => ipcRenderer.invoke('dl:cancel', { clean }) as Promise<{ ok: boolean }>,
+    status: () =>
+      ipcRenderer.invoke('dl:status') as Promise<{
+        running: boolean;
+        last: DlProgress | null;
+        plan: { files: number; lite: number; full: number } | null;
+        modelInstalled: boolean;
+        modelDir: string;
+      }>,
+    onProgress: (cb: (p: DlProgress) => void) => {
+      ipcRenderer.on('dl:progress', (_e, p) => cb(p));
+    },
+  },
+  gpu: () => ipcRenderer.invoke('app:gpu') as Promise<{ name: string; cuda: boolean; vramMb: number }>,
+  disk: (target?: string) =>
+    ipcRenderer.invoke('app:disk', target) as Promise<{ ok: boolean; free: number; total: number; message?: string }>,
 });
+
+type DlProgress = {
+  job: string;
+  phase: 'listing' | 'download' | 'verify' | 'extract' | 'done' | 'error' | 'paused';
+  percent: number;
+  doneBytes: number;
+  totalBytes: number;
+  speed: number;
+  etaSec: number;
+  file: string;
+  fileIndex: number;
+  fileCount: number;
+  message?: string;
+};

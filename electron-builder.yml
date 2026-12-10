@@ -20,6 +20,14 @@ extraResources:
     to: backend/cosyvoice
   - from: backend-stage/third_party
     to: backend/third_party
+  # CPU inference env, bundled so a fresh install can talk to the backend before
+  # anything is downloaded (that is what makes the first-run wizard possible).
+  # GPU env stays a download: 7.7 GB raw / 2.3 GB compressed is past what the
+  # 32-bit NSIS payload handles comfortably.
+  - from: backend-stage-cpu/python
+    to: backend-cpu/python
+  - from: backend-stage-cpu/site-packages
+    to: backend-cpu/site-packages
 win:
   target: nsis
   icon: build/icon.ico

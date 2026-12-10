@@ -1,0 +1,40 @@
+@echo off
+REM ---------------------------------------------------------------------------
+REM Publish the GPU inference env archive to ModelScope so the app can fetch it
+REM from inside the first-run wizard (2.3 GB, too big for a GitHub release file).
+REM
+REM One-time setup:
+REM   1. Create the repo on modelscope.cn:  "创建模型" -> owner 填你的用户名,
+REM      名称填 cosyvoice-studio-env, 可见性选 公开. 里面不需要任何权重文件.
+REM   2. 拿到 access token: https://modelscope.cn/my/myaccesstoken
+REM   3. modelscope login --token ^<你的 token^>
+REM
+REM Then, from the studio folder:
+REM   scripts\publish-env.cmd                       # 用默认 repo 和默认包名
+REM   scripts\publish-env.cmd 0.3.36                # 换个版本号
+REM
+REM The app looks for the archive by exact name (COSYVOICE_ENV_ARCHIVE), so the
+REM name in the repo must stay CosyVoice_Env_GPU.7z.
+REM ---------------------------------------------------------------------------
+setlocal
+set REPO=yuukisnow/cosyvoice-studio-env
+set ARCHIVE=CosyVoice_Env_GPU.7z
+set SRC=%~dp0..\release\CosyVoice_Env_GPU_0.3.7_Beta.7z
+
+if not "%~1"=="" set ARCHIVE=CosyVoice_Env_GPU.7z
+if not exist "%SRC%" (
+  echo [publish] missing archive: %SRC%
+  echo [publish] build it first:  powershell -File build-env.ps1 -Kind gpu
+  exit /b 1
+)
+
+echo [publish] %SRC%  -^>  %REPO%/%ARCHIVE%
+modelscope upload --model %REPO% --repo-type model "%SRC%" "%ARCHIVE%"
+if errorlevel 1 (
+  echo [publish] upload failed. 先确认已 modelscope login --token ^<token^>
+  exit /b 1
+)
+
+echo [publish] done. 验证:
+echo   curl "https://modelscope.cn/api/v1/models/%REPO%/repo/files?Revision=master^&Root="
+endlocal

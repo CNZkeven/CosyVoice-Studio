@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Loader2, HardDrive, Timer, Zap, MemoryStick, Cpu, Gauge, MonitorCog, PackageCheck, Server, Boxes,
+  CloudDownload,
 } from 'lucide-react';
 import * as api from '../api';
 import { useStudio } from '../store';
@@ -57,7 +58,7 @@ export function SettingsPage() {
     sysInfo, loadSystemInfo,
     beginInstall, patchInstall, clearInstall, showDialog, reconnectBackend,
   } = useStudio();
-  const [backendStatus, setBackendStatus] = useState<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean } | null>(null);
+  const [backendStatus, setBackendStatus] = useState<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean } | null>(null);
   const [backendBusy, setBackendBusy] = useState(false);
   const [backendMsg, setBackendMsg] = useState('');
   const [modelStatus, setModelStatus] = useState<{ found: boolean; dir: string } | null>(null);
@@ -423,24 +424,34 @@ export function SettingsPage() {
             <div className="st-env-card">
               <div className="st-env-head">
                 <b>CPU 推理环境</b>
-                <span className={`st-env-badge ${backendStatus?.cpuInstalled ? 'ok' : ''}`}>{backendStatus?.cpuInstalled ? '已安装' : '未安装'}</span>
+                <span className={`st-env-badge ${backendStatus?.cpuInstalled ? 'ok' : ''}`}>
+                  {backendStatus?.cpuBundled ? '已内置' : backendStatus?.cpuInstalled ? '已安装' : '未安装'}
+                </span>
               </div>
-              <p>CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢</p>
+              <p>{backendStatus?.cpuBundled ? '随安装包提供，无需额外下载 · 无显卡也能跑，速度约为实时的 1/3' : 'CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢'}</p>
               {backendStatus && !backendStatus.cpuCompatible && (
                 <p className="st-test fail">推理环境与新版应用不兼容，请重新安装环境包</p>
               )}
-              <button className={backendStatus?.cpuInstalled ? 'cs-ghost sm' : 'cs-tonal sm'} disabled={backendBusy}
-                onClick={() => void (backendStatus?.cpuInstalled ? uninstallEnv('cpu') : installEnv('cpu'))}>
-                {backendStatus?.cpuInstalled ? '卸载' : '选择环境包并安装'}
-              </button>
+              {!backendStatus?.cpuBundled && (
+                <button className={backendStatus?.cpuInstalled ? 'cs-ghost sm' : 'cs-tonal sm'} disabled={backendBusy}
+                  onClick={() => void (backendStatus?.cpuInstalled ? uninstallEnv('cpu') : installEnv('cpu'))}>
+                  {backendStatus?.cpuInstalled ? '卸载' : '选择环境包并安装'}
+                </button>
+              )}
             </div>
           </div>
           <div className="set-row">
             <div className="set-row-txt">
               <b>模型文件</b>
-              <span>{modelStatus ? (modelStatus.found ? `已就绪 · ${modelStatus.dir}` : '未找到，请安装模型包或手动放置') : '检测中…'}</span>
+              <span>{modelStatus ? (modelStatus.found ? `已就绪 · ${modelStatus.dir}` : '未找到，可从 ModelScope 在线下载，或导入离线模型包') : '检测中…'}</span>
             </div>
             <div className="set-row-ctl">
+              <button
+                className="cs-tonal sm"
+                onClick={() => window.dispatchEvent(new Event('cosy:setup'))}
+              >
+                <CloudDownload size={18} />在线下载
+              </button>
               <button className="cs-tonal sm" disabled={modelBusy} onClick={() => void installModels()}>
                 <PackageCheck size={18} />选择模型包并安装
               </button>

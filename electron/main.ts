@@ -3,6 +3,7 @@ import { spawn, ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
+import { RepoDownloader, listRepo, variantBytes, cleanPartials, DlProgress, RepoKind, ModelVariant } from './downloader';
 
 const IS_DEV = !!process.env.VITE_DEV;
 
@@ -69,6 +70,10 @@ function cpuEnvDir(): string {
     : path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'env-cpu');
 }
 
+function bundledCpuEnvDir(): string {
+  return path.resolve(process.resourcesPath, 'backend-cpu');
+}
+
 function resolveBackend(): { code: string; python: string; envPath: string; kind: 'gpu' | 'cpu' } | null {
   const gpu = gpuEnvDir();
   if (fs.existsSync(path.join(gpu, 'python', 'python.exe'))) {
@@ -77,6 +82,12 @@ function resolveBackend(): { code: string; python: string; envPath: string; kind
   const cpu = cpuEnvDir();
   if (fs.existsSync(path.join(cpu, 'python', 'python.exe'))) {
     return { code: codeDir(), python: path.join(cpu, 'python', 'python.exe'), envPath: path.join(cpu, 'site-packages'), kind: 'cpu' };
+  }
+  // the installer now carries a CPU env, so a fresh machine can talk to the
+  // backend before anything is downloaded (that is what makes the wizard work)
+  const bundled = bundledCpuEnvDir();
+  if (fs.existsSync(path.join(bundled, 'python', 'python.exe'))) {
+    return { code: codeDir(), python: path.join(bundled, 'python', 'python.exe'), envPath: path.join(bundled, 'site-packages'), kind: 'cpu' };
   }
   // dev fallback: checkout with .venv
   const dev = path.resolve(__dirname, '..', '..', 'CosyVoice');
@@ -509,6 +520,45 @@ const OPEN_FOLDERS: Record<string, () => string> = {
   audio: () => audioCacheDir(),
 };
 
+// Wizard prerequisites: which GPU is present (drives the "GPU 加速包" offer)
+// and how much room the model download has to live in. Both are cached: the
+// GPU probe spawns a shell, which is far too slow to run per render.
+let gpuProbe: { at: number; name: string; cuda: boolean; vramMb: number } | null = null;
+
+function probeGpu(): { name: string; cuda: boolean; vramMb: number } {
+  if (gpuProbe && Date.now() - gpuProbe.at < 60_000) return gpuProbe;
+  let name = '';
+  let vramMb = 0;
+  try {
+    const out = require('node:child_process').execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command',
+        'Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress'],
+      { encoding: 'utf8', timeout: 6000, windowsHide: true },
+    ).trim();
+    if (out) {
+      const j = JSON.parse(out);
+      name = String(j.Name || '');
+      vramMb = Math.round(Number(j.AdapterRAM || 0) / 1048576);
+    }
+  } catch { /* no WMI / locked down: report unknown */ }
+  const cuda = /nvidia/i.test(name);
+  gpuProbe = { at: Date.now(), name, cuda, vramMb };
+  return gpuProbe;
+}
+
+ipcMain.handle('app:gpu', () => probeGpu());
+
+ipcMain.handle('app:disk', (_e, target?: string) => {
+  const dir = typeof target === 'string' && target ? target : process.env.LOCALAPPDATA || '';
+  try {
+    const st = fs.statfsSync(dir || '.');
+    return { ok: true, free: st.bavail * st.bsize, total: st.blocks * st.bsize };
+  } catch (e) {
+    return { ok: false, free: 0, total: 0, message: (e as Error).message };
+  }
+});
+
 ipcMain.handle('app:info', () => ({
   name: app.getName(),
   version: app.getVersion(),
@@ -698,7 +748,7 @@ ipcMain.handle('media:exportBatch', async (_e, items: unknown) => {
 
 // One-time GPU inference env installation: extract .7z/.zip into
 // %LOCALAPPDATA%\CosyVoiceStudio\env-gpu using the bundled 7za.
-ipcMain.handle('backend:install', async (_e, archivePath: string, kind: 'gpu' | 'cpu') => {
+async function installEnv(archivePath: string, kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string; dir?: string }> {
   if (installBusy) return { ok: false, message: '另一个安装任务正在进行，请稍候' };
   if (!archivePath || !fs.existsSync(archivePath)) return { ok: false, message: '找不到推理环境包文件' };
   if (kind !== 'gpu' && kind !== 'cpu') return { ok: false, message: '未知的环境类型' };
@@ -746,7 +796,9 @@ ipcMain.handle('backend:install', async (_e, archivePath: string, kind: 'gpu' | 
   } finally {
     installBusy = false;
   }
-});
+}
+
+ipcMain.handle('backend:install', (_e, archivePath: string, kind: 'gpu' | 'cpu') => installEnv(archivePath, kind));
 
 ipcMain.handle('backend:uninstall', (_e, kind: 'gpu' | 'cpu') => {
   const dir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', kind === 'gpu' ? 'env-gpu' : 'env-cpu');
@@ -769,15 +821,19 @@ ipcMain.handle('backend:status', () => {
   const b = resolveBackend();
   const la = process.env.LOCALAPPDATA || '';
   const gpuInstalled = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-gpu', 'python', 'python.exe'));
-  const cpuInstalled = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-cpu', 'python', 'python.exe'));
+  const userCpu = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-cpu', 'python', 'python.exe'));
+  // the installer ships a CPU env now; treat it as installed so the settings
+  // page does not ask a fresh machine to import a 265 MB archive by hand
+  const cpuBundled = fs.existsSync(path.join(bundledCpuEnvDir(), 'python', 'python.exe'));
+  const cpuInstalled = userCpu || cpuBundled;
   const gpuVer = gpuInstalled ? readEnvVersion('gpu') : 0;
-  const cpuVer = cpuInstalled ? readEnvVersion('cpu') : 0;
+  const cpuVer = userCpu ? readEnvVersion('cpu') : 0;
   return {
     installed: !!b,
     dir: b?.code || '',
     envKind: b?.kind || 'none',
     envDir: b?.envPath || '',
-    gpuInstalled, cpuInstalled,
+    gpuInstalled, cpuInstalled, cpuBundled,
     gpuCompatible: !gpuInstalled || gpuVer >= EXPECTED_ENV_VERSION,
     cpuCompatible: !cpuInstalled || cpuVer >= EXPECTED_ENV_VERSION,
     autoLoad: readAutoLoad(),
@@ -927,17 +983,133 @@ ipcMain.handle('models:install', async (_e, archivePath: string) => {
   }
 });
 
-ipcMain.handle('models:status', () => {
+/** Where the weights are, if they are anywhere the server would find them. */
+function findModelOnDisk(): string {
+  const local = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models');
   const cands = [
     process.env.COSYVOICE_MODEL_DIR || '',
-    path.resolve(process.resourcesPath, 'backend', 'pretrained_models', 'Fun-CosyVoice3-0.5B'),
-    path.resolve(__dirname, '..', '..', 'CosyVoice', 'pretrained_models', 'Fun-CosyVoice3-0.5B'),
-    path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models', 'Fun-CosyVoice3-0.5B'),
+    path.join(local, MODEL_DIR_NAME),
+    path.resolve(process.resourcesPath, 'backend', 'pretrained_models', MODEL_DIR_NAME),
+    path.resolve(__dirname, '..', '..', 'CosyVoice', 'pretrained_models', MODEL_DIR_NAME),
+    path.join(local, 'Fun-CosyVoice3-0.5B'),
   ];
   for (const c of cands) {
-    if (c && fs.existsSync(path.join(c, 'cosyvoice3.yaml'))) return { found: true, dir: c };
+    if (c && fs.existsSync(path.join(c, 'cosyvoice3.yaml'))) return c;
   }
-  return { found: false, dir: '' };
+  return '';
+}
+
+ipcMain.handle('models:status', () => {
+  const dir = findModelOnDisk();
+  return { found: !!dir, dir };
+});
+
+// ---- ModelScope downloader -------------------------------------------------
+// Models are no longer shipped in the installer (9 GB). They are pulled from
+// ModelScope on first run; the same code path also fetches the optional GPU
+// env archive from a dataset repo, so there is one progress bar, one resume
+// implementation and one checksum policy for both.
+const MODEL_REPO = process.env.COSYVOICE_MODEL_REPO || 'FunAudioLLM/Fun-CosyVoice3-0.5B-2512';
+const MODEL_DIR_NAME = process.env.COSYVOICE_MODEL_NAME || 'Fun-CosyVoice3-0.5B-2512';
+// The GPU env archive is hosted as a plain file inside a ModelScope *model*
+// repo rather than a dataset: the model repo file API is the one that is
+// verified to work without auth and it accepts arbitrary binaries (git LFS),
+// so one downloader covers both jobs. Override with COSYVOICE_ENV_REPO.
+const ENV_REPO = process.env.COSYVOICE_ENV_REPO ?? 'yuukisnow/cosyvoice-studio-env';
+const ENV_ARCHIVE = process.env.COSYVOICE_ENV_ARCHIVE || 'CosyVoice_Env_GPU.7z';
+
+let dlJob: RepoDownloader | null = null;
+let dlLast: DlProgress | null = null;
+let dlPlan: { at: number; files: number; lite: number; full: number } | null = null;
+
+function modelsDest(): string {
+  return path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models', MODEL_DIR_NAME);
+}
+
+function sendDl(p: DlProgress): void {
+  dlLast = p;
+  if (win && !win.isDestroyed()) win.webContents.send('dl:progress', p);
+}
+
+// Sizes drive the wizard copy ("精简 5.4 GB / 完整 9.1 GB") and the disk check,
+// so they are read from the repo instead of being hardcoded and going stale.
+ipcMain.handle('dl:plan', async (_e, opts?: { refresh?: boolean }) => {
+  if (dlPlan && !opts?.refresh && Date.now() - dlPlan.at < 10 * 60_000) {
+    return { ok: true, ...dlPlan };
+  }
+  try {
+    const files = await listRepo('models', MODEL_REPO);
+    const bytes = variantBytes(files);
+    dlPlan = { at: Date.now(), files: files.length, lite: bytes.lite, full: bytes.full };
+    return { ok: true, ...dlPlan };
+  } catch (e) {
+    return { ok: false, message: `无法连接 ModelScope：${(e as Error).message}` };
+  }
+});
+
+ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu'; variant?: ModelVariant }) => {
+  if (dlJob?.isRunning) return { ok: false, message: '已有下载任务在进行' };
+  const job = opts?.job;
+  if (job === 'models') {
+    const dest = modelsDest();
+    dlJob = new RepoDownloader(
+      { job: 'models', kind: 'models' as RepoKind, repo: MODEL_REPO, dest, variant: opts.variant || 'lite' },
+      sendDl,
+    );
+    const r = await dlJob.run();
+    if (r.ok) {
+      // the running python was started before the weights existed: it is in
+      // model-less mode and would answer 503 until restarted
+      void restartServer();
+    }
+    return r;
+  }
+  if (job === 'env-gpu') {
+    if (!ENV_REPO) return { ok: false, message: 'GPU 加速包尚未托管，请先配置托管地址' };
+    const dlDir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'env-download');
+    dlJob = new RepoDownloader(
+      { job: 'env-gpu', kind: 'models' as RepoKind, repo: ENV_REPO, dest: dlDir, only: [ENV_ARCHIVE] },
+      sendDl,
+    );
+    const r = await dlJob.run();
+    if (!r.ok) return r;
+    const archive = path.join(dlDir, ENV_ARCHIVE);
+    sendDl({
+      job: 'env-gpu', phase: 'extract', percent: 100, doneBytes: 0, totalBytes: 0,
+      speed: 0, etaSec: 0, file: ENV_ARCHIVE, fileIndex: 1, fileCount: 1, message: '正在解压推理环境',
+    });
+    const res = await installEnv(archive, 'gpu');
+    if (res.ok) {
+      fs.rmSync(archive, { force: true });
+      void restartServer();
+    }
+    return res;
+  }
+  return { ok: false, message: '未知的下载任务' };
+});
+
+ipcMain.handle('dl:pause', () => {
+  dlJob?.pause();
+  return { ok: true };
+});
+
+ipcMain.handle('dl:cancel', (_e, opts?: { clean?: boolean }) => {
+  dlJob?.cancel();
+  if (opts?.clean) cleanPartials(modelsDest());
+  return { ok: true };
+});
+
+ipcMain.handle('dl:status', () => {
+  // any location the server would accept, not just the download target: a dev
+  // checkout or a manually imported model must not trigger the wizard
+  const dir = findModelOnDisk();
+  return {
+    running: !!dlJob?.isRunning,
+    last: dlLast,
+    plan: dlPlan,
+    modelInstalled: !!dir && process.env.COSYVOICE_FORCE_SETUP !== '1',
+    modelDir: dir || modelsDest(),
+  };
 });
 
 // ---- tray ----

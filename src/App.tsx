@@ -12,6 +12,7 @@ import { HistoryPage } from './components/HistoryPage';
 import { SettingsPage } from './components/SettingsPage';
 import { AboutPage } from './components/AboutPage';
 import { AppDialogHost, InstallOverlay } from './components/InstallOverlay';
+import { SetupWizard } from './components/SetupWizard';
 import { BootCard } from './components/BootCard';
 
 export default function App() {
@@ -91,6 +92,7 @@ export default function App() {
       </div>
       <BottomBar />
       <BootCard />
+      <SetupWizard />
       <InstallOverlay />
       <AppDialogHost />
     </div>

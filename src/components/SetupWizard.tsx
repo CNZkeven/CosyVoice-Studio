@@ -1,0 +1,317 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Download, Gauge, HardDrive, Pause, Play, TriangleAlert, X, Cpu } from 'lucide-react';
+import type { DlProgress, ModelVariant } from '../types';
+
+const GB = 1024 ** 3;
+
+function fmtGb(bytes: number): string {
+  return `${(bytes / GB).toFixed(1)} GB`;
+}
+
+function fmtSpeed(bps: number): string {
+  if (!bps || bps < 1024) return '—';
+  if (bps < 1024 ** 2) return `${(bps / 1024).toFixed(0)} KB/s`;
+  return `${(bps / 1024 ** 2).toFixed(1)} MB/s`;
+}
+
+function fmtEta(sec: number): string {
+  if (!sec || !isFinite(sec)) return '—';
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  if (m >= 60) return `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
+  return m > 0 ? `${m} 分 ${s} 秒` : `${s} 秒`;
+}
+
+/**
+ * First-run setup: the installer ships the app + a CPU env but no weights
+ * (9 GB), so a new machine has to pull the model before it can speak. This
+ * dialog owns that one job — pick a size, watch the bar, restart the backend —
+ * and can be dismissed, in which case the app simply stays in model-less mode.
+ */
+export function SetupWizard() {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<'intro' | 'down' | 'gpu' | 'done'>('intro');
+  const [plan, setPlan] = useState<{ lite: number; full: number; files: number } | null>(null);
+  const [variant, setVariant] = useState<ModelVariant>('lite');
+  const [gpu, setGpu] = useState<{ name: string; cuda: boolean; vramMb: number } | null>(null);
+  const [free, setFree] = useState(0);
+  const [wantGpu, setWantGpu] = useState(false);
+  const [prog, setProg] = useState<DlProgress | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [error, setError] = useState('');
+  const [gpuNote, setGpuNote] = useState('');
+  const [doneNote, setDoneNote] = useState('');
+  const startedRef = useRef(false);
+
+  // Decide visibility once: only machines without weights get the wizard.
+  useEffect(() => {
+    const bridge = window.studio;
+    if (!bridge?.dl) return;
+    void bridge.dl.status().then((s) => {
+      if (s.plan) setPlan(s.plan);
+      if (s.modelInstalled) return;
+      setOpen(true);
+      void bridge.dl.plan().then((p) => {
+        if (p.ok && p.lite && p.full) setPlan({ lite: p.lite, full: p.full, files: p.files || 0 });
+      });
+      void bridge.gpu().then((g) => {
+        setGpu(g);
+        if (g.cuda) setWantGpu(true);
+      });
+      void bridge.disk().then((d) => d.ok && setFree(d.free));
+    });
+    bridge.dl.onProgress((p) => {
+      setProg(p);
+      if (p.phase === 'done') setStep(p.job === 'models' ? (wantGpuRef.current && gpuCudaRef.current ? 'gpu' : 'done') : 'done');
+    });
+    // the settings page offers a "在线下载" entry so a dismissed wizard is not
+    // the end of the road for a machine that still has no weights
+    const reopen = () => {
+      startedRef.current = false;
+      setStep('intro');
+      setError('');
+      setOpen(true);
+      void bridge.dl.plan().then((p) => {
+        if (p.ok && p.lite && p.full) setPlan({ lite: p.lite, full: p.full, files: p.files || 0 });
+      });
+      void bridge.gpu().then((g) => { setGpu(g); if (g.cuda) setWantGpu(true); });
+      void bridge.disk().then((d) => d.ok && setFree(d.free));
+    };
+    window.addEventListener('cosy:setup', reopen);
+    return () => window.removeEventListener('cosy:setup', reopen);
+  }, []);
+
+  // refs so the progress listener (registered once) sees current choices
+  const wantGpuRef = useRef(wantGpu);
+  const gpuCudaRef = useRef(false);
+  wantGpuRef.current = wantGpu;
+  gpuCudaRef.current = !!gpu?.cuda;
+
+  const needBytes = useMemo(() => {
+    if (!plan) return 0;
+    const model = variant === 'full' ? plan.full : plan.lite;
+    return model + (wantGpu && gpu?.cuda ? 2.5 * GB : 0);
+  }, [plan, variant, wantGpu, gpu]);
+
+  const enough = free === 0 || free > needBytes * 1.1;
+
+  const begin = async () => {
+    const bridge = window.studio;
+    if (!bridge?.dl || startedRef.current) return;
+    startedRef.current = true;
+    setError('');
+    setStep('down');
+    const r = await bridge.dl.start('models', variant);
+    if (!r.ok) {
+      // a pause is not a failure: the job keeps its .part files and the
+      // resume button starts the same run again
+      if (r.message === '已暂停') return;
+      setError(r.message || '下载失败');
+      setStep('intro');
+      startedRef.current = false;
+      return;
+    }
+    if (wantGpu && gpu?.cuda) {
+      setStep('gpu');
+      const g = await bridge.dl.start('env-gpu');
+      if (!g.ok) setGpuNote(g.message || 'GPU 加速包安装失败，将使用 CPU 运行');
+    }
+    setStep('done');
+    setDoneNote('');
+    // main restarts the backend itself once the weights land (it has to: the
+    // running python was started in model-less mode). Just re-read the state.
+    void bridge.dl.status();
+  };
+
+  if (!open) return null;
+
+  const pct = Math.max(0, Math.min(100, prog?.percent || 0));
+  const onModelPhase = step === 'down';
+
+  return (
+    <div className="ovl-mask setup-ovl" role="dialog" aria-modal="true" aria-label="首次启动准备">
+      <div className="setup-card">
+        <button className="setup-close" onClick={() => setOpen(false)} aria-label="稍后再说" title="稍后再说">
+          <X size={18} />
+        </button>
+
+        {step === 'intro' && (
+          <>
+            <div className="setup-head">
+              <span className="setup-badge">首次启动</span>
+              <h2>先准备语音模型</h2>
+              <p>
+                安装包只带运行环境，模型权重（约 5–9 GB）需要从 ModelScope 下载一次。
+                下载支持断点续传，中断后重开会接着下。
+              </p>
+            </div>
+
+            <div className="setup-block">
+              <span className="setup-label">模型档位</span>
+              <div className="setup-opts">
+                <button
+                  className={`setup-opt ${variant === 'lite' ? 'on' : ''}`}
+                  onClick={() => setVariant('lite')}
+                >
+                  <span className="setup-opt-top">
+                    <b>精简</b>
+                    {plan && <em>{fmtGb(plan.lite)}</em>}
+                  </span>
+                  <span className="setup-opt-desc">推理必需的全部权重，含默认 llm.rl.pt。推荐。</span>
+                </button>
+                <button
+                  className={`setup-opt ${variant === 'full' ? 'on' : ''}`}
+                  onClick={() => setVariant('full')}
+                >
+                  <span className="setup-opt-top">
+                    <b>完整</b>
+                    {plan && <em>{fmtGb(plan.full)}</em>}
+                  </span>
+                  <span className="setup-opt-desc">额外带上基础 llm.pt、批处理与 ONNX 导出文件，可在设置页切换模型。</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="setup-block">
+              <span className="setup-label">本机环境</span>
+              <div className="setup-rows">
+                <div className="setup-row">
+                  <Cpu size={16} />
+                  <span className="setup-row-k">显卡</span>
+                  <span className="setup-row-v">
+                    {gpu?.name || '未检测到'}
+                    {gpu?.cuda ? ' · 支持 CUDA' : ' · 仅 CPU 运行'}
+                  </span>
+                </div>
+                <div className="setup-row">
+                  <HardDrive size={16} />
+                  <span className="setup-row-k">剩余空间</span>
+                  <span className={`setup-row-v ${enough ? '' : 'bad'}`}>
+                    {free ? fmtGb(free) : '—'}
+                    {needBytes > 0 && ` / 需要约 ${fmtGb(needBytes)}`}
+                  </span>
+                </div>
+                <div className="setup-row">
+                  <Gauge size={16} />
+                  <span className="setup-row-k">推理速度</span>
+                  <span className="setup-row-v">
+                    {gpu?.cuda ? 'GPU 环境约 0.5–1× 实时' : 'CPU 约 3–4× 实时（较慢）'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {gpu?.cuda && (
+              <label className="setup-check">
+                <input type="checkbox" checked={wantGpu} onChange={(e) => setWantGpu(e.target.checked)} />
+                <span>
+                  同时下载 <b>GPU 加速包</b>（约 2.3 GB，解压后 7.7 GB）
+                  <em>不下载也能用，只是合成会慢 5–10 倍</em>
+                </span>
+              </label>
+            )}
+
+            {!enough && (
+              <p className="setup-warn">
+                <TriangleAlert size={15} /> 磁盘空间可能不足，建议先清理，或改用精简档位。
+              </p>
+            )}
+
+            <div className="setup-foot">
+              <button className="btn-ghost" onClick={() => setOpen(false)}>稍后再说</button>
+              <button className="btn-primary" onClick={() => void begin()} disabled={!enough}>
+                <Download size={16} /> 开始下载
+              </button>
+            </div>
+          </>
+        )}
+
+        {(step === 'down' || step === 'gpu') && (
+          <>
+            <div className="setup-head">
+              <span className="setup-badge">{step === 'gpu' ? 'GPU 加速包' : '下载模型'}</span>
+              <h2>{paused ? '已暂停' : step === 'gpu' ? '正在安装 GPU 环境' : '正在下载'}</h2>
+              <p>
+                {prog?.message ||
+                  (prog?.phase === 'listing' ? '正在获取文件清单…' : '正在传输…')}
+              </p>
+            </div>
+
+            <div className="setup-bar-wrap">
+              <div className="setup-bar">
+                <i style={{ width: `${pct}%` }} />
+              </div>
+              <div className="setup-bar-meta">
+                <b>{pct.toFixed(1)}%</b>
+                <span>
+                  {prog ? `${fmtGb(prog.doneBytes)} / ${fmtGb(prog.totalBytes)}` : ''}
+                </span>
+                <span>{fmtSpeed(prog?.speed || 0)}</span>
+                <span>剩余 {fmtEta(prog?.etaSec || 0)}</span>
+              </div>
+              <div className="setup-bar-file">
+                {prog?.fileCount ? `(${prog.fileIndex}/${prog.fileCount}) ` : ''}
+                {prog?.file || ''}
+              </div>
+            </div>
+
+            <div className="setup-foot">
+              <button className="btn-ghost" onClick={() => setOpen(false)}>后台继续</button>
+              {paused ? (
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    setPaused(false);
+                    // resume = start again; finished files are skipped by size+hash
+                    void window.studio?.dl.start(onModelPhase ? 'models' : 'env-gpu', variant);
+                  }}
+                >
+                  <Play size={16} /> 继续
+                </button>
+              ) : (
+                <button
+                  className="btn-ghost"
+                  onClick={() => {
+                    setPaused(true);
+                    void window.studio?.dl.pause();
+                  }}
+                >
+                  <Pause size={16} /> 暂停
+                </button>
+              )}
+            </div>
+            {error && <p className="setup-warn"><TriangleAlert size={15} /> {error}</p>}
+          </>
+        )}
+
+        {step === 'done' && (
+          <>
+            <div className="setup-head">
+              <span className="setup-badge ok">完成</span>
+              <h2>可以开始用了</h2>
+              <p>模型已就位，推理服务正在加载权重，第一次加载需要十几秒。</p>
+            </div>
+            <div className="setup-rows">
+              <div className="setup-row">
+                <Check size={16} />
+                <span className="setup-row-k">模型</span>
+                <span className="setup-row-v">{variant === 'full' ? '完整版已安装' : '精简版已安装'}</span>
+              </div>
+              {gpu?.cuda && (
+                <div className="setup-row">
+                  <Check size={16} />
+                  <span className="setup-row-k">GPU 环境</span>
+                  <span className="setup-row-v">{gpuNote || (wantGpu ? '已安装' : '未安装，使用 CPU')}</span>
+                </div>
+              )}
+            </div>
+            {doneNote && <p className="setup-warn"><TriangleAlert size={15} /> {doneNote}</p>}
+            <div className="setup-foot">
+              <button className="btn-primary" onClick={() => setOpen(false)}>进入应用</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
