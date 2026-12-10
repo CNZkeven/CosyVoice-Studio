@@ -69,7 +69,7 @@ const STUB = `
     },
     app: {
       relaunch: async () => {}, showWindow: async () => {},
-      info: async () => ({ name: 'CosyVoice Studio', version: '0.3.38', packaged: false, electron: '33', chrome: '130', node: '20', v8: '13', platform: 'win32', arch: 'x64', osVersion: '10.0', userData: '', logs: '', exec: '' }),
+      info: async () => ({ name: 'CosyVoice Studio', version: '0.3.39', packaged: false, electron: '33', chrome: '130', node: '20', v8: '13', platform: 'win32', arch: 'x64', osVersion: '10.0', userData: '', logs: '', exec: '' }),
       openFolder: async () => ({ ok: true }), openExternal: async () => ({ ok: true }),
     },
     win: { minimize() {}, maximize() {}, close() {}, onMaximized() {} },
@@ -82,11 +82,11 @@ const STUB = `
     models: { install: async () => ({ ok: true, message: '' }), status: async () => ({ found: false, dir: '' }) },
     media: { saveAudio: async () => ({ ok: true }), readAudio: async () => null, deleteAudio: async () => ({ ok: true }), clearAudio: async () => ({ ok: true }), exportBatch: async () => ({ ok: 0, failed: 0, canceled: true }) },
     dl: {
-      plan: async () => ({ ok: true, files: 18, lite: 5.05 * GB, full: 9.08 * GB }),
+      plan: async () => ({ ok: true, files: 18, lite: 5.05 * GB, full: 9.08 * GB, ov: 2.66 * GB }),
       start: () => new Promise((res) => { finish = () => res({ ok: true, message: '下载完成' }); }),
       pause: async () => ({ ok: true }),
       cancel: async () => ({ ok: true }),
-      status: async () => ({ running: false, last: null, plan: { files: 18, lite: 5.05 * GB, full: 9.08 * GB }, modelInstalled: false, modelDir: 'C:/models' }),
+      status: async () => ({ running: false, last: null, plan: { files: 18, lite: 5.05 * GB, full: 9.08 * GB, ov: 2.66 * GB }, modelInstalled: false, modelDir: 'C:/models' }),
       onProgress: (cb) => { progressCb = cb; },
     },
     gpu: async () => ({ name: 'NVIDIA GeForce RTX 4070', cuda: true, vramMb: 12282 }),
@@ -136,7 +136,8 @@ check('wizard opens without weights', !!intro);
 if (intro) {
   check('radius is the one radius (28px)', intro.radius === '28px', intro.radius);
   check('card is white surface', /^rgb\(255, 255, 255\)$/.test(intro.bg), intro.bg);
-  check('two size options rendered', intro.opts.length === 2, intro.opts.join(' | '));
+  check('three size options rendered', intro.opts.length === 3, intro.opts.join(' | '));
+  check('OpenVINO tier is smallest', /OpenVINO2\.7 GB/.test(intro.opts[0] || ''), intro.opts[0] || '');
   check('sizes come from the plan', intro.opts.join(' ').includes('5.0 GB') && intro.opts.join(' ').includes('9.1 GB'), intro.opts.join(' '));
   check('hardware rows present', intro.rows.some((r) => r.includes('RTX 4070')) && intro.rows.some((r) => r.includes('剩余空间')), intro.rows.join(' / '));
   check('GPU package offered on an NVIDIA box', intro.gpuChecked === true);

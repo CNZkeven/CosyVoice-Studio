@@ -31,7 +31,7 @@ function fmtEta(sec: number): string {
 export function SetupWizard() {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'intro' | 'down' | 'gpu' | 'done'>('intro');
-  const [plan, setPlan] = useState<{ lite: number; full: number; files: number } | null>(null);
+  const [plan, setPlan] = useState<{ lite: number; full: number; ov?: number; files: number } | null>(null);
   const [variant, setVariant] = useState<ModelVariant>('lite');
   const [gpu, setGpu] = useState<{ name: string; cuda: boolean; vramMb: number } | null>(null);
   const [free, setFree] = useState(0);
@@ -52,11 +52,13 @@ export function SetupWizard() {
       if (s.modelInstalled) return;
       setOpen(true);
       void bridge.dl.plan().then((p) => {
-        if (p.ok && p.lite && p.full) setPlan({ lite: p.lite, full: p.full, files: p.files || 0 });
+        if (p.ok && p.lite && p.full) setPlan({ lite: p.lite, full: p.full, ov: p.ov, files: p.files || 0 });
       });
       void bridge.gpu().then((g) => {
         setGpu(g);
         if (g.cuda) setWantGpu(true);
+        // no discrete card: the OpenVINO drop is half the size and just as fast
+        else setVariant('ov');
       });
       void bridge.disk().then((d) => d.ok && setFree(d.free));
     });
@@ -72,9 +74,9 @@ export function SetupWizard() {
       setError('');
       setOpen(true);
       void bridge.dl.plan().then((p) => {
-        if (p.ok && p.lite && p.full) setPlan({ lite: p.lite, full: p.full, files: p.files || 0 });
+        if (p.ok && p.lite && p.full) setPlan({ lite: p.lite, full: p.full, ov: p.ov, files: p.files || 0 });
       });
-      void bridge.gpu().then((g) => { setGpu(g); if (g.cuda) setWantGpu(true); });
+      void bridge.gpu().then((g) => { setGpu(g); if (g.cuda) setWantGpu(true); else setVariant('ov'); });
       void bridge.disk().then((d) => d.ok && setFree(d.free));
     };
     window.addEventListener('cosy:setup', reopen);
@@ -89,7 +91,7 @@ export function SetupWizard() {
 
   const needBytes = useMemo(() => {
     if (!plan) return 0;
-    const model = variant === 'full' ? plan.full : plan.lite;
+    const model = variant === 'full' ? plan.full : variant === 'ov' ? (plan.ov || 0) : plan.lite;
     return model + (wantGpu && gpu?.cuda ? 2.5 * GB : 0);
   }, [plan, variant, wantGpu, gpu]);
 
@@ -101,7 +103,9 @@ export function SetupWizard() {
     startedRef.current = true;
     setError('');
     setStep('down');
-    const r = await bridge.dl.start('models', variant);
+    const r = variant === 'ov'
+      ? await bridge.dl.start('ov')
+      : await bridge.dl.start('models', variant);
     if (!r.ok) {
       // a pause is not a failure: the job keeps its .part files and the
       // resume button starts the same run again
@@ -111,7 +115,7 @@ export function SetupWizard() {
       startedRef.current = false;
       return;
     }
-    if (wantGpu && gpu?.cuda) {
+    if (wantGpu && gpu?.cuda && variant !== 'ov') {
       setStep('gpu');
       const g = await bridge.dl.start('env-gpu');
       if (!g.ok) setGpuNote(g.message || 'GPU 加速包安装失败，将使用 CPU 运行');
@@ -141,7 +145,7 @@ export function SetupWizard() {
               <span className="setup-badge">首次启动</span>
               <h2>先准备语音模型</h2>
               <p>
-                安装包只带运行环境，模型权重（约 5–9 GB）需要从 ModelScope 下载一次。
+                安装包只带运行环境，模型权重（约 2.7–9 GB）需要从 ModelScope 下载一次。
                 下载支持断点续传，中断后重开会接着下。
               </p>
             </div>
@@ -149,6 +153,16 @@ export function SetupWizard() {
             <div className="setup-block">
               <span className="setup-label">模型档位</span>
               <div className="setup-opts">
+                <button
+                  className={`setup-opt ${variant === 'ov' ? 'on' : ''}`}
+                  onClick={() => setVariant('ov')}
+                >
+                  <span className="setup-opt-top">
+                    <b>OpenVINO</b>
+                    {plan?.ov ? <em>{fmtGb(plan.ov)}</em> : null}
+                  </span>
+                  <span className="setup-opt-desc">体积最小，走内置的 OpenVINO 引擎；没有 NVIDIA 显卡时推荐。个别句子语速可能偏慢。</span>
+                </button>
                 <button
                   className={`setup-opt ${variant === 'lite' ? 'on' : ''}`}
                   onClick={() => setVariant('lite')}
@@ -195,7 +209,7 @@ export function SetupWizard() {
                   <Gauge size={16} />
                   <span className="setup-row-k">推理速度</span>
                   <span className="setup-row-v">
-                    {gpu?.cuda ? 'GPU 环境约 0.5–1× 实时' : 'CPU 约 3–4× 实时（较慢）'}
+                    {gpu?.cuda ? 'GPU 环境约 0.5–1× 实时' : variant === 'ov' ? 'CPU 约 2–3× 实时（OpenVINO）' : 'CPU 约 3–4× 实时（较慢）'}
                   </span>
                 </div>
               </div>
@@ -295,7 +309,7 @@ export function SetupWizard() {
               <div className="setup-row">
                 <Check size={16} />
                 <span className="setup-row-k">模型</span>
-                <span className="setup-row-v">{variant === 'full' ? '完整版已安装' : '精简版已安装'}</span>
+                <span className="setup-row-v">{variant === 'full' ? '完整版已安装' : variant === 'ov' ? 'OpenVINO 模型已安装' : '精简版已安装'}</span>
               </div>
               {gpu?.cuda && (
                 <div className="setup-row">

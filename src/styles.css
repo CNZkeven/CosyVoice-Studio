@@ -1660,6 +1660,9 @@
 .setup-block { margin-top: 20px; }
 .setup-label { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
 .setup-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+/* three tiers: the recommended OpenVINO drop spans the row, the two .pt
+   variants share the next one */
+.setup-opts > .setup-opt:first-child { grid-column: 1 / -1; }
 .setup-opt {
   display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-align: left;
   border-radius: var(--shape-r); border: 1px solid var(--md-outline-variant);

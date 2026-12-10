@@ -249,6 +249,8 @@ async function bootServer(): Promise<boolean> {
       PYTHONNOUSERSITE: '1',
       PYTHONPATH: backend.envPath,
       COSYVOICE_LAZY: readAutoLoad() ? '0' : '1',
+      // explicit so the server never has to guess where the IR drop landed
+      COSYVOICE_OV_DIR: ovDest(),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -1130,13 +1132,16 @@ ipcMain.handle('dl:status', () => {
   // any location the server would accept, not just the download target: a dev
   // checkout or a manually imported model must not trigger the wizard
   const dir = findModelOnDisk();
+  // An IR-only install is complete for the OpenVINO engine — the wizard must not
+  // reopen just because no .pt drop exists.
+  const ovOk = fs.existsSync(path.join(ovDest(), 'openvino_model.xml'));
   return {
     running: !!dlJob?.isRunning,
     last: dlLast,
     plan: dlPlan,
-    modelInstalled: !!dir && process.env.COSYVOICE_FORCE_SETUP !== '1',
+    modelInstalled: (!!dir || ovOk) && process.env.COSYVOICE_FORCE_SETUP !== '1',
     modelDir: dir || modelsDest(),
-    ovInstalled: fs.existsSync(path.join(ovDest(), 'openvino_model.xml')),
+    ovInstalled: ovOk,
     ovDir: ovDest(),
   };
 });
