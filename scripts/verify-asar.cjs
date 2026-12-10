@@ -51,7 +51,10 @@ if (!pre.includes('app:relaunch')) problems.push('preload.js missing relaunch br
 if (!bundle.includes('install-ring')) problems.push('renderer bundle missing install progress ring');
 if (!bundle.includes('安装包名称不符合规范')) problems.push('renderer bundle missing package-name guard');
 if (!bundle.includes('立即重启')) problems.push('renderer bundle missing one-click restart');
-if (!bundle.includes('正在启动后端服务')) problems.push('renderer bundle missing backend reconnect stage');
+// 0.3.48: installs no longer restart the backend and then suggest an app
+// restart — they raise the pending-restart banner instead. Assert the banner
+// wiring, not the removed "正在启动后端服务" overlay stage.
+if (!bundle.includes('setRestartHint') || !bundle.includes('重启应用后启用新环境')) problems.push('renderer bundle missing pending-restart banner wiring');
 // 0.3.13: the boot ring + the state machine behind it. A second launch used to
 // spawn a rival python that could not bind the port, which is what made the
 // app look offline until "重启后端" reused the original server.
