@@ -16,8 +16,6 @@ export type WallEffect = 'none' | 'gauss' | 'corrugate' | 'lens' | 'ripple';
 export type WallState = {
   /** show the wallpaper at all (the image file may exist while switched off) */
   enabled: boolean;
-  /** wallpaper opacity 0.2..1 */
-  opacity: number;
   effect: WallEffect;
   /** displacement / blur strength 0..100 */
   strength: number;
@@ -30,7 +28,7 @@ export type WallState = {
 const WALL_KEY = 'cosy-wall';
 
 function loadWallPrefs(): WallState {
-  const base: WallState = { enabled: false, opacity: 1, effect: 'gauss', strength: 35, cardBlur: 10, cardAlpha: 82 };
+  const base: WallState = { enabled: false, effect: 'gauss', strength: 35, cardBlur: 10, cardAlpha: 82 };
   try {
     const raw = JSON.parse(localStorage.getItem(WALL_KEY) || '{}');
     return { ...base, ...(raw && typeof raw === 'object' ? raw : {}) } as WallState;

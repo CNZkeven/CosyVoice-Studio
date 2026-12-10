@@ -291,6 +291,29 @@
   animation: menu-in var(--dur-short) var(--ease-decelerate);
 }
 .cs-model-menu { position: absolute; top: calc(100% + 6px); right: 0; width: 288px; }
+
+/* appearance menu (title bar shirt icon): theme radio + personalize entry */
+.cs-appear-wrap { position: relative; display: flex; }
+.cs-appear-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; width: 176px;
+  padding: 8px; border-radius: var(--shape-r);
+  background: var(--md-surface-container-high); border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--elev-2);
+  animation: menu-in var(--dur-short) var(--ease-decelerate);
+  z-index: 30;
+}
+.cs-appear-theme { display: flex; gap: 6px; margin-bottom: 6px; }
+.cs-appear-opt {
+  display: flex; align-items: center; gap: 8px; flex: 1;
+  height: 40px; padding: 0 12px; border-radius: var(--shape-r);
+  font-size: 13px; line-height: 20px; color: var(--md-on-surface-variant); text-align: left;
+  transition: background var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard);
+}
+.cs-appear-opt:hover { background: var(--state-hover); color: var(--md-on-surface); }
+.cs-appear-opt.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
+.cs-appear-opt.wide { width: 100%; color: var(--md-on-surface); }
+.cs-appear-opt.wide .tail { margin-left: auto; color: var(--md-on-surface-variant); }
+
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 .cs-model-item {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
@@ -344,21 +367,22 @@
 
 /* ======================= navigation rail ======================= */
 .cs-body { flex: 1; display: flex; min-height: 0; position: relative; }
-/* Nine destinations now. With the proportional squircle the tile can shrink
-   below the old 58px floor (38% keeps the silhouette at any size), so one
-   geometry fits every window height: 9 × (2+58+2+14+4) + gaps + padding ≈
-   738px, which fits even a 796px-tall body. It must never squash: `flex: none`
-   keeps each block at its natural height and the rail scrolls only if the
-   window is smaller than the smallest tier. */
+/* The rail has eight destinations (个性化 lives in the title-bar appearance
+   menu, not here). Its geometry is driven by variables that a short-window
+   query can tighten. It must never squash: a compressed item used to draw its
+   label underneath the next tile and, once 详情 joined the foot, the two bottom
+   items collided. `flex: none` keeps each block at its natural height and the
+   rail scrolls only if the window is smaller than the smallest tier. */
 .cs-side {
-  --rail-tile: 58px;
-  --rail-icon: 22px;
-  --rail-gap: 2px;
-  --rail-label: 11px;
-  --rail-label-h: 14px;
-  --rail-pad-y: 2px;
-  --rail-pad-b: 4px;
-  --rail-gutter: 4px;
+  /* tall window: 8 × (4 + 64 + 6 + 16 + 6) + gaps + padding ≈ 734px */
+  --rail-tile: 64px;
+  --rail-icon: 24px;
+  --rail-gap: 6px;
+  --rail-label: 12px;
+  --rail-label-h: 16px;
+  --rail-pad-y: 4px;
+  --rail-pad-b: 6px;
+  --rail-gutter: 6px;
   width: 96px; flex: none; display: flex; flex-direction: column; align-items: center;
   padding: 12px 0 14px; gap: var(--rail-gutter);
   background: var(--md-surface-container);
@@ -367,17 +391,34 @@
 }
 .cs-side::-webkit-scrollbar { display: none; }
 
-/* Below 745px of window height nine labelled rows cannot fit at any tile size,
-   so the rail goes icon-only (tooltips keep the names, aria-label keeps it
-   announced). The tile drops to 52px — the 38% squircle keeps its shape, only
-   smaller: 9 × (1+52+1) + gaps + padding ≈ 510px at a 660px window. */
-@media (max-height: 745px) {
+/* Two compact tiers: windowed windows lose ~150px to the title bar and the
+   bottom bar, which is exactly where the crowding showed up. The tile itself
+   stops at 58px — anything smaller clamps 28px into a perfect circle, and the
+   squircle is the one shape this app uses. */
+@media (max-height: 900px) {
   .cs-side {
-    --rail-tile: 52px;
+    /* 8 × (2 + 58 + 2 + 14 + 4) + gaps + padding ≈ 586px */
+    --rail-tile: 58px;
     --rail-icon: 22px;
+    --rail-gap: 2px;
+    --rail-label: 11px;
+    --rail-label-h: 14px;
+    --rail-pad-y: 2px;
+    --rail-pad-b: 4px;
+    --rail-gutter: 4px;
+    padding: 8px 0;
+  }
+}
+@media (max-height: 745px) {
+  /* Below this height eight labelled rows cannot fit at any tile size that
+     still reads as a squircle, so the rail goes icon-only (tooltips keep the
+     names, aria-label keeps it announced). Paddings are also tightened to the
+     minimum: 8 × (2 + 58 + 2) + gaps + padding ≈ 508px at a 660px window. */
+  .cs-side {
+    --rail-icon: 24px;
     --rail-gap: 0px;
-    --rail-pad-y: 1px;
-    --rail-pad-b: 1px;
+    --rail-pad-y: 2px;
+    --rail-pad-b: 2px;
     --rail-gutter: 2px;
     padding: 4px 0;
   }
@@ -1184,11 +1225,13 @@
 .fold-btn:hover { background: var(--state-hover); color: var(--md-on-surface); }
 .fold-btn.open { transform: rotate(180deg); }
 
-/* page switch: a linear fade-and-rise on every view change */
+/* page switch: a short linear fade on every view change. Deliberately opacity
+   only — a translateY here forces every backdrop-filter pane to re-sample the
+   wallpaper each frame, which reads as a flash on every switch. */
 .cs-page-anim { animation: page-in var(--dur-medium) var(--ease-decelerate); }
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cs-page-anim { animation: none; }
@@ -1571,6 +1614,11 @@
   border-radius: var(--shape-r); padding: 24px; margin-bottom: 16px;
 }
 .clone-grid .clone-card { margin-bottom: 0; }
+/* Not-yet-reachable steps: dim the CONTENT, never the pane itself. An opacity
+   on the card would stack with the wallpaper's translucent surface and make
+   these panes visibly more see-through than every other card on screen. */
+.clone-card.locked { pointer-events: none; }
+.clone-card.locked > * { opacity: 0.45; }
 .clone-card h3 { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0.15px; margin-bottom: 12px; }
 .clone-card .hint { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); margin-bottom: 16px; }
 .clone-drop {
@@ -1841,7 +1889,10 @@
 #app.has-wall .wallpaper { display: block; }
 .wallpaper img {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; transform: scale(1.06); /* hide displacement/blur edges */
+  /* scale hides displacement/blur edges; translateZ promotes the filtered
+     image to its own composited layer so its rasterization is cached and the
+     backdrop-filter panes above don't re-sample a moving target on switches */
+  object-fit: cover; transform: scale(1.06) translateZ(0);
 }
 #app.has-wall .cs-body, #app.has-wall .cs-titlebar, #app.has-wall .cs-bottombar { position: relative; z-index: 1; }
 #app.has-wall .cs-main { background: transparent; }
@@ -1854,13 +1905,6 @@
 #app.has-wall .hist-row.active { background: var(--md-sel-row); }
 
 /* ======================= personalize page ======================= */
-.per-hero {
-  max-width: 1240px; margin: 0 auto 20px; padding: 24px 28px;
-  background: var(--md-surface-container-lowest); border: 1px solid var(--md-outline-variant);
-  border-radius: var(--shape-r);
-}
-.per-hero h1 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: 0.15px; margin: 0 0 4px; }
-.per-hero p { margin: 0; font-size: 13px; line-height: 18px; color: var(--md-on-surface-variant); }
 .per-block {
   max-width: 1240px; margin: 0 auto 16px; padding: 20px 28px;
   background: var(--md-surface-container-lowest); border: 1px solid var(--md-outline-variant);

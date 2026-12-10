@@ -29,11 +29,6 @@ export function PersonalizePage() {
 
   return (
     <div className="cs-page">
-      <div className="per-hero">
-        <h1>个性化</h1>
-        <p>上传一张自定义图片作为应用壁纸，调整它的处理效果，并控制每个功能窗格的背景模糊以保证文字可读。所有设置即时生效并自动保存。</p>
-      </div>
-
       <section className="per-block">
         <div className="per-block-head">
           <Palette size={20} style={{ color: 'var(--md-primary)' }} />
@@ -103,15 +98,6 @@ export function PersonalizePage() {
             <span className="per-val">{wall.strength}%</span>
           </div>
         )}
-        <div className="per-row">
-          <label>壁纸不透明度<em>调低可弱化壁纸的存在感</em></label>
-          <input
-            className="md-slider" type="range" min={20} max={100} step={1}
-            value={Math.round(wall.opacity * 100)} aria-label="壁纸不透明度"
-            onChange={(ev) => setWall({ opacity: Number(ev.target.value) / 100 })}
-          />
-          <span className="per-val">{Math.round(wall.opacity * 100)}%</span>
-        </div>
       </section>
 
       <section className="per-block">

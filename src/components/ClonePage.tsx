@@ -155,7 +155,7 @@ export function ClonePage() {
       </div>
 
       <div className="clone-grid">
-        <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
+        <div className={`clone-card ${step >= 2 ? '' : 'locked'}`}>
           <h3>
             第二步 · 核对样本文本
             <HelpTip
@@ -169,7 +169,7 @@ export function ClonePage() {
           </div>
         </div>
 
-        <div className="clone-card" style={{ opacity: step >= 2 ? 1 : 0.5, pointerEvents: step >= 2 ? 'auto' : 'none' }}>
+        <div className={`clone-card ${step >= 2 ? '' : 'locked'}`}>
           <h3>第三步 · 命名并入库</h3>
           <div className="clone-field">
             <label>音色名称</label>
