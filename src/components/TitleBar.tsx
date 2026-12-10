@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioWaveform, Moon, Sun, Shirt, Palette, Minus, Square, X, ChevronDown, Check, Loader2, Download, Cpu } from 'lucide-react';
+import { AudioWaveform, Moon, Sun, Minus, Square, X, ChevronDown, Check, Loader2, Download, Cpu } from 'lucide-react';
 import { useStudio } from '../store';
 
 const MODEL_DIR = 'pretrained_models/Fun-CosyVoice3-0.5B（放入 llm*.pt 即可）';
@@ -26,9 +26,7 @@ export function TitleBar() {
   } = useStudio();
   const [maximized, setMaximized] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [appearOpen, setAppearOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const appearRef = useRef<HTMLDivElement | null>(null);
 
   const backendLabel = devices.find((d) => d.id.startsWith('cuda'))?.label.split(' · ')[0] || 'GPU';
   // OV runs across a device plan (llm / flow), e.g. "NPU / GPU.1" — show the
@@ -58,21 +56,6 @@ export function TitleBar() {
     };
   }, [menuOpen]);
 
-  // 外观菜单：主题切换 + 个性化入口，共用一个关闭监听
-  useEffect(() => {
-    if (!appearOpen) return;
-    const close = (e: MouseEvent) => {
-      if (appearRef.current && !appearRef.current.contains(e.target as Node)) setAppearOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setAppearOpen(false); };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [appearOpen]);
-
   const current = models.find((m) => m.id === health?.model);
 
   return (
@@ -83,43 +66,9 @@ export function TitleBar() {
       </div>
 
       <div className="cs-title-right">
-        <div className="cs-appear-wrap" ref={appearRef}>
-          <button
-            className="cs-iconbtn"
-            onClick={() => setAppearOpen(!appearOpen)}
-            aria-haspopup="menu" aria-expanded={appearOpen}
-            aria-label="外观与个性化" title="外观与个性化"
-          >
-            <Shirt size={20} />
-          </button>
-          {appearOpen && (
-            <div className="cs-appear-menu" role="menu" aria-label="外观与个性化">
-              <div className="cs-appear-theme" role="group" aria-label="深浅模式">
-                <button
-                  role="menuitemradio" aria-selected={theme === 'light'}
-                  className={`cs-appear-opt ${theme === 'light' ? 'on' : ''}`}
-                  onClick={() => { if (theme !== 'light') toggleTheme(); }}
-                >
-                  <Sun size={16} />白天
-                </button>
-                <button
-                  role="menuitemradio" aria-selected={theme === 'dark'}
-                  className={`cs-appear-opt ${theme === 'dark' ? 'on' : ''}`}
-                  onClick={() => { if (theme !== 'dark') toggleTheme(); }}
-                >
-                  <Moon size={16} />黑夜
-                </button>
-              </div>
-              <button
-                role="menuitem" className="cs-appear-opt wide"
-                onClick={() => { setAppearOpen(false); useStudio.getState().setView('personalize'); }}
-              >
-                <Palette size={16} />个性化
-                <ChevronDown size={14} className="tail" style={{ transform: 'rotate(-90deg)' }} />
-              </button>
-            </div>
-          )}
-        </div>
+        <button className="cs-iconbtn" onClick={toggleTheme} aria-label="切换深浅模式" title="切换深浅模式">
+          {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
+        </button>
 
         <div className="cs-model-wrap" ref={menuRef}>
           <button

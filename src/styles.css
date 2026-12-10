@@ -292,28 +292,6 @@
 }
 .cs-model-menu { position: absolute; top: calc(100% + 6px); right: 0; width: 288px; }
 
-/* appearance menu (title bar shirt icon): theme radio + personalize entry */
-.cs-appear-wrap { position: relative; display: flex; }
-.cs-appear-menu {
-  position: absolute; top: calc(100% + 6px); right: 0; width: 176px;
-  padding: 8px; border-radius: var(--shape-r);
-  background: var(--md-surface-container-high); border: 1px solid var(--md-outline-variant);
-  box-shadow: var(--elev-2);
-  animation: menu-in var(--dur-short) var(--ease-decelerate);
-  z-index: 30;
-}
-.cs-appear-theme { display: flex; gap: 6px; margin-bottom: 6px; }
-.cs-appear-opt {
-  display: flex; align-items: center; gap: 8px; flex: 1;
-  height: 40px; padding: 0 12px; border-radius: var(--shape-r);
-  font-size: 13px; line-height: 20px; color: var(--md-on-surface-variant); text-align: left;
-  transition: background var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard);
-}
-.cs-appear-opt:hover { background: var(--state-hover); color: var(--md-on-surface); }
-.cs-appear-opt.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
-.cs-appear-opt.wide { width: 100%; color: var(--md-on-surface); }
-.cs-appear-opt.wide .tail { margin-left: auto; color: var(--md-on-surface-variant); }
-
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 .cs-model-item {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
@@ -1226,8 +1204,7 @@
 .fold-btn.open { transform: rotate(180deg); }
 
 /* page switch: a short linear fade on every view change. Deliberately opacity
-   only — a translateY here forces every backdrop-filter pane to re-sample the
-   wallpaper each frame, which reads as a flash on every switch. */
+   only — a translateY here forces composited panes to repaint each frame. */
 .cs-page-anim { animation: page-in var(--dur-medium) var(--ease-decelerate); }
 @keyframes page-in {
   from { opacity: 0; }
@@ -1614,9 +1591,9 @@
   border-radius: var(--shape-r); padding: 24px; margin-bottom: 16px;
 }
 .clone-grid .clone-card { margin-bottom: 0; }
-/* Not-yet-reachable steps: dim the CONTENT, never the pane itself. An opacity
-   on the card would stack with the wallpaper's translucent surface and make
-   these panes visibly more see-through than every other card on screen. */
+/* Not-yet-reachable steps: dim the CONTENT, never the pane itself — an
+   opacity on the card would make these panes visibly more transparent than
+   every other card on screen. */
 .clone-card.locked { pointer-events: none; }
 .clone-card.locked > * { opacity: 0.45; }
 .clone-card h3 { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0.15px; margin-bottom: 12px; }
@@ -1878,60 +1855,3 @@
   .setup-row { grid-template-columns: 18px 64px minmax(0, 1fr); }
 }
 
-/* ======================= wallpaper (个性化) ======================= */
-/* The layer sits under everything; panes go translucent + backdrop-blurred so
-   text stays readable. Sidebar/titlebar/bottombar keep solid surfaces: they
-   carry navigation and the player, and a blurred chrome reads as broken. */
-.wallpaper {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-  display: none;
-}
-#app.has-wall .wallpaper { display: block; }
-.wallpaper img {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  /* scale hides displacement/blur edges; translateZ promotes the filtered
-     image to its own composited layer so its rasterization is cached and the
-     backdrop-filter panes above don't re-sample a moving target on switches */
-  object-fit: cover; transform: scale(1.06) translateZ(0);
-}
-#app.has-wall .cs-body, #app.has-wall .cs-titlebar, #app.has-wall .cs-bottombar { position: relative; z-index: 1; }
-#app.has-wall .cs-main { background: transparent; }
-#app.has-wall :is(.cs-card, .cs-banner, .synth-card, .set-card, .st-sec, .clone-card, .about-card, .hist-list, .about-hero, .synth-head) {
-  background-color: color-mix(in srgb, var(--md-surface-container-lowest) calc(var(--wall-card-alpha) * 1%), transparent);
-  -webkit-backdrop-filter: blur(var(--wall-card-blur));
-  backdrop-filter: blur(var(--wall-card-blur));
-}
-/* nested translucent surfaces double-blur; keep inner rows on the pane */
-#app.has-wall .hist-row.active { background: var(--md-sel-row); }
-
-/* ======================= personalize page ======================= */
-.per-block {
-  max-width: 1240px; margin: 0 auto 16px; padding: 20px 28px;
-  background: var(--md-surface-container-lowest); border: 1px solid var(--md-outline-variant);
-  border-radius: var(--shape-r);
-}
-.per-block-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.per-block-head b { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0.15px; }
-.per-block-head span { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
-.per-preview {
-  position: relative; height: 180px; border-radius: var(--shape-r); overflow: hidden;
-  border: 1px solid var(--md-outline-variant); background: var(--md-surface-container);
-  margin-bottom: 14px; display: grid; place-items: center;
-}
-.per-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.06); }
-.per-preview .per-none { position: relative; z-index: 1; font-size: 13px; color: var(--md-on-surface-variant); }
-.per-row { display: flex; align-items: center; gap: 14px; min-height: 40px; margin-top: 10px; }
-.per-row > label { width: 150px; flex: none; font-size: 14px; line-height: 20px; font-weight: 600; }
-.per-row > label em { display: block; font-style: normal; font-weight: 400; font-size: 12px; line-height: 15px; color: var(--md-on-surface-variant); }
-.per-row .md-slider { flex: 1; }
-.per-row .per-val { width: 64px; flex: none; text-align: right; font-size: 13px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
-.per-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.per-chip {
-  height: 34px; padding: 0 16px; border-radius: var(--shape-r);
-  border: 1px solid var(--md-outline-variant); background: transparent;
-  font-size: 13px; line-height: 20px; color: var(--md-on-surface-variant);
-  transition: background var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard);
-}
-.per-chip:hover { background: var(--state-hover); color: var(--md-on-surface); }
-.per-chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; font-weight: 600; }
-.per-actions { display: flex; gap: 10px; }

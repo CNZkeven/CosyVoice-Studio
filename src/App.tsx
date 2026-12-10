@@ -1,10 +1,8 @@
 import { useEffect, useRef } from 'react';
-import type { CSSProperties } from 'react';
 import { Power, X } from 'lucide-react';
 import { useStudio } from './store';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
-import { WallpaperLayer } from './components/WallpaperLayer';
 import { VoiceSquare } from './components/VoiceSquare';
 import { SynthPage } from './components/SynthPage';
 import { StreamPage } from './components/StreamPage';
@@ -14,15 +12,13 @@ import { ClonePage } from './components/ClonePage';
 import { HistoryPage } from './components/HistoryPage';
 import { DownloadsPage } from './components/DownloadsPage';
 import { SettingsPage } from './components/SettingsPage';
-import { PersonalizePage } from './components/PersonalizePage';
 import { AboutPage } from './components/AboutPage';
 import { AppDialogHost, InstallOverlay } from './components/InstallOverlay';
 import { SetupWizard } from './components/SetupWizard';
 import { BootCard } from './components/BootCard';
 
 export default function App() {
-  const { view, theme, bootstrap, serverOnline, serverPhase, serverAttempt, restartHint, clearRestartHint, wall, wallImg } = useStudio();
-  const wallOn = wall.enabled && !!wallImg;
+  const { view, theme, bootstrap, serverOnline, serverPhase, serverAttempt, restartHint, clearRestartHint } = useStudio();
 
   useEffect(() => {
     void bootstrap();
@@ -81,16 +77,7 @@ export default function App() {
   }, []);
 
   return (
-    <div
-      id="app"
-      data-theme={theme}
-      className={wallOn ? 'has-wall' : ''}
-      style={{
-        '--wall-card-blur': `${wall.cardBlur}px`,
-        '--wall-card-alpha': String(wall.cardAlpha),
-      } as CSSProperties}
-    >
-      <WallpaperLayer />
+    <div id="app" data-theme={theme}>
       <TitleBar />
       <div className="cs-body">
         <Sidebar />
@@ -118,10 +105,9 @@ export default function App() {
             {view === 'clone' && <ClonePage />}
             {view === 'settings' && <SettingsPage />}
             {view === 'about' && <AboutPage />}
-            {view === 'history' && <HistoryPage />}
-            {view === 'downloads' && <DownloadsPage />}
-            {view === 'personalize' && <PersonalizePage />}
-          </div>
+          {view === 'history' && <HistoryPage />}
+          {view === 'downloads' && <DownloadsPage />}
+        </div>
         </main>
         <HistoryDrawer />
       </div>

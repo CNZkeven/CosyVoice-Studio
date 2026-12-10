@@ -6,42 +6,10 @@ import * as api from './api';
 import { StreamPlayer } from './audio';
 import { idbPut, idbGet, idbDel, idbClear } from './idb';
 
-type View = 'square' | 'synth' | 'stream' | 'clone' | 'history' | 'downloads' | 'settings' | 'about' | 'personalize';
+type View = 'square' | 'synth' | 'stream' | 'clone' | 'history' | 'downloads' | 'settings' | 'about';
 
 const SAMPLE_RATE = 24000;
 const WAVE_BARS = 48;
-
-// ---- wallpaper (个性化页) ----
-export type WallEffect = 'none' | 'gauss' | 'corrugate' | 'lens' | 'ripple';
-export type WallState = {
-  /** show the wallpaper at all (the image file may exist while switched off) */
-  enabled: boolean;
-  effect: WallEffect;
-  /** displacement / blur strength 0..100 */
-  strength: number;
-  /** pane backdrop blur px 0..24, keeps text readable over the image */
-  cardBlur: number;
-  /** pane background opacity % 30..100 */
-  cardAlpha: number;
-};
-
-const WALL_KEY = 'cosy-wall';
-
-function loadWallPrefs(): WallState {
-  const base: WallState = { enabled: false, effect: 'gauss', strength: 35, cardBlur: 10, cardAlpha: 82 };
-  try {
-    const raw = JSON.parse(localStorage.getItem(WALL_KEY) || '{}');
-    return { ...base, ...(raw && typeof raw === 'object' ? raw : {}) } as WallState;
-  } catch { return base; }
-}
-
-function wallMime(ext: string): string {
-  if (ext === 'png') return 'image/png';
-  if (ext === 'webp') return 'image/webp';
-  if (ext === 'gif') return 'image/gif';
-  if (ext === 'bmp') return 'image/bmp';
-  return 'image/jpeg';
-}
 
 function buildWaveBars(rms: number[]): number[] {
   // Fractional windows: with 48 fixed buckets the sample count is rarely 48 —
@@ -124,16 +92,6 @@ export interface AppDialog {
 interface StudioState {
   view: View;
   theme: 'light' | 'dark';
-  // ---- wallpaper (个性化页) ----
-  wall: WallState;
-  /** object URL of the stored wallpaper; null when none */
-  wallImg: string | null;
-  setWall(p: Partial<WallState>): void;
-  /** store the picked image via main and refresh the preview */
-  attachWall(file: File): Promise<boolean>;
-  clearWall(): Promise<void>;
-  /** read the stored wallpaper from main (called on bootstrap) */
-  refreshWall(): Promise<void>;
   serverOnline: boolean;
   // ---- backend boot telemetry (driven by main via server:state) ----
   serverPhase: ServerPhase;
@@ -498,8 +456,6 @@ function saveTonePresets(items: TonePreset[]): void {
 export const useStudio = create<StudioState>((set, get) => ({
   view: 'square',
   theme: (localStorage.getItem('cosy-studio-theme') as 'light' | 'dark') || 'light',
-  wall: loadWallPrefs(),
-  wallImg: null,
   serverOnline: false,
   serverPhase: 'stopped',
   serverSince: null,
@@ -894,45 +850,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     localStorage.setItem('cosy-studio-theme', theme);
     set({ theme });
   },
-  // ---- wallpaper ----
-  setWall: (p) => {
-    const wall = { ...get().wall, ...p };
-    localStorage.setItem(WALL_KEY, JSON.stringify(wall));
-    set({ wall });
-  },
-  attachWall: async (file) => {
-    try {
-      const buf = new Uint8Array(await file.arrayBuffer());
-      const ext = (file.name.split('.').pop() || 'png').toLowerCase();
-      const r = await window.studio?.media.saveWallpaper(buf, ext);
-      if (!r?.ok) return false;
-      await get().refreshWall();
-      get().setWall({ enabled: true });
-      return true;
-    } catch { return false; }
-  },
-  clearWall: async () => {
-    await window.studio?.media.clearWallpaper();
-    if (get().wallImg) URL.revokeObjectURL(get().wallImg as string);
-    set({ wallImg: null });
-    get().setWall({ enabled: false });
-  },
-  refreshWall: async () => {
-    try {
-      const r = await window.studio?.media.readWallpaper();
-      const prev = get().wallImg;
-      if (!r?.bytes) { if (prev) URL.revokeObjectURL(prev); set({ wallImg: null }); return; }
-      // copy so the Blob holds a plain ArrayBuffer (IPC returns ArrayBufferLike)
-      const plain = new Uint8Array(r.bytes.byteLength);
-      plain.set(r.bytes);
-      const url = URL.createObjectURL(new Blob([plain], { type: wallMime(r.ext) }));
-      if (prev) URL.revokeObjectURL(prev);
-      set({ wallImg: url });
-    } catch { /* main unavailable (browser preview) */ }
-  },
   bootstrap: async () => {
     try {
-      void get().refreshWall(); // wallpaper is cosmetic; never blocks the boot
       await api.initBase();
       const health = await api.getHealth();
       const voices = await api.getVoices();

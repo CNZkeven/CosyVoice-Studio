@@ -703,56 +703,6 @@ ipcMain.handle('media:deleteAudio', (_e, id: unknown) => {
   }
 });
 
-// ---- wallpaper (个性化页) ----
-// The renderer hands over the raw image bytes; main stores exactly one file so
-// disk usage is bounded, and hands the bytes back on boot (the renderer turns
-// them into an object URL — no file:// or custom protocol involved).
-const WALL_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']);
-
-function wallpaperPath(ext: string): string {
-  return path.join(userDir(), 'wallpaper', `current.${ext}`);
-}
-
-ipcMain.handle('media:saveWallpaper', (_e, data: Uint8Array, ext: unknown) => {
-  const e = typeof ext === 'string' && WALL_EXTS.has(ext.toLowerCase()) ? ext.toLowerCase() : 'png';
-  if (!data || data.byteLength < 64 || data.byteLength > 40 * 1024 * 1024) return { ok: false };
-  try {
-    const dir = path.dirname(wallpaperPath(e));
-    fs.mkdirSync(dir, { recursive: true });
-    // drop any previous file with a different extension, keep exactly one
-    for (const other of WALL_EXTS) {
-      if (other !== e) fs.rmSync(wallpaperPath(other), { force: true });
-    }
-    fs.writeFileSync(wallpaperPath(e), Buffer.from(data));
-    return { ok: true, ext: e };
-  } catch (err) {
-    console.error('[main] saveWallpaper failed', err);
-    return { ok: false };
-  }
-});
-
-ipcMain.handle('media:readWallpaper', () => {
-  try {
-    for (const e of WALL_EXTS) {
-      const p = wallpaperPath(e);
-      if (fs.existsSync(p)) {
-        const buf = fs.readFileSync(p);
-        return { bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength), ext: e };
-      }
-    }
-  } catch { /* fall through */ }
-  return null;
-});
-
-ipcMain.handle('media:clearWallpaper', () => {
-  try {
-    for (const e of WALL_EXTS) fs.rmSync(wallpaperPath(e), { force: true });
-    return { ok: true };
-  } catch {
-    return { ok: false };
-  }
-});
-
 ipcMain.handle('media:clearAudio', () => {
   try {
     fs.rmSync(audioCacheDir(), { recursive: true, force: true });
