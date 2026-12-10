@@ -28,10 +28,12 @@ export function Sidebar() {
             key={n.id}
             className={`cs-nav-item ${view === n.id ? 'active' : ''}`}
             aria-current={view === n.id ? 'page' : undefined}
+            aria-label={n.label}
+            title={n.label}
             onClick={() => setView(n.id)}
           >
             <span className="cs-nav-ind"><n.icon size={22} /></span>
-            {n.label}
+            <span className="cs-nav-label">{n.label}</span>
           </button>
         ))}
       </nav>
@@ -40,18 +42,22 @@ export function Sidebar() {
         <button
           className={`cs-nav-item ${view === 'about' ? 'active' : ''}`}
           aria-current={view === 'about' ? 'page' : undefined}
+          aria-label="详情"
+          title="详情"
           onClick={() => setView('about')}
         >
           <span className="cs-nav-ind"><Info size={22} /></span>
-          详情
+          <span className="cs-nav-label">详情</span>
         </button>
         <button
           className={`cs-nav-item ${view === 'settings' ? 'active' : ''}`}
           aria-current={view === 'settings' ? 'page' : undefined}
+          aria-label="设置"
+          title="设置"
           onClick={() => setView('settings')}
         >
           <span className="cs-nav-ind"><Settings size={22} /></span>
-          设置
+          <span className="cs-nav-label">设置</span>
         </button>
       </div>
     </aside>

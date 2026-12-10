@@ -548,6 +548,33 @@ const narrow = await evaluate(`(() => ({
 if (narrow.overflow > 2) problems.push('horizontal overflow at 1080px: ' + narrow.overflow);
 shots.push(await shot('40-m3-narrow.png'));
 
-console.log(JSON.stringify({ seed, anatomy, composer, pop, stream, clone, settings, history, helpAudit, helpTip, dlg, dark, narrow, problems, shots }, null, 2));
+// smallest allowed window: seven destinations must still fit the rail without
+// squashing. They used to shrink and draw labels under the next tile, which is
+// how 详情 ended up sitting on top of 设置.
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 660, deviceScaleFactor: 1, mobile: false });
+await sleep(700);
+const railFit = await evaluate(`(() => {
+  const rail = document.querySelector('.cs-side');
+  const items = [...document.querySelectorAll('.cs-nav-item')];
+  const boxes = items.map((el) => el.getBoundingClientRect());
+  let overlap = 0;
+  for (let i = 1; i < boxes.length; i++) overlap = Math.max(overlap, boxes[i - 1].bottom - boxes[i].top);
+  const tile = document.querySelector('.cs-nav-item .cs-nav-ind').getBoundingClientRect();
+  return {
+    items: items.length,
+    overlap: +overlap.toFixed(1),
+    overflow: rail.scrollHeight - rail.clientHeight,
+    tile: Math.round(tile.width) + 'x' + Math.round(tile.height),
+    labels: getComputedStyle(document.querySelector('.cs-nav-label')).display !== 'none',
+  };
+})()`);
+if (railFit.items !== 7) problems.push('rail lost a destination: ' + railFit.items);
+if (railFit.overlap > 0) problems.push('rail items overlap by ' + railFit.overlap + 'px at 660px tall');
+if (railFit.overflow > 1) problems.push('rail overflows by ' + railFit.overflow + 'px at 660px tall');
+// a 56px tile would clamp 28px into a circle; the squircle needs >= 58
+if (parseInt(railFit.tile, 10) < 58) problems.push('rail tile shrank below 58 and rounds to a circle: ' + railFit.tile);
+shots.push(await shot('41-m3-rail-660.png'));
+
+console.log(JSON.stringify({ seed, anatomy, composer, pop, stream, clone, settings, history, helpAudit, helpTip, dlg, dark, narrow, railFit, problems, shots }, null, 2));
 ws.close();
 process.exit(problems.length ? 1 : 0);
