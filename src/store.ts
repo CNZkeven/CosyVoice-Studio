@@ -881,6 +881,10 @@ export const useStudio = create<StudioState>((set, get) => ({
   bootstrap: async () => {
     try {
       await api.initBase();
+      // install the persisted key BEFORE any fetch: with auth enabled the
+      // first voices/settings calls would 401 otherwise, killing the whole
+      // bootstrap and showing 启动失败 even though the server is fine
+      if (get().localApiKey) api.setApiKey(get().localApiKey);
       const health = await api.getHealth();
       const voices = await api.getVoices();
       let hidden: string[] = [];
@@ -891,7 +895,6 @@ export const useStudio = create<StudioState>((set, get) => ({
       try { settings = await api.getSettings(); } catch { /* noop */ }
       let service: ServiceConfig | null = null;
       try { service = await api.getService(); } catch { /* noop */ }
-      if (service?.auth_enabled && get().localApiKey) api.setApiKey(get().localApiKey);
       // untouched knobs mirror the server's defaults; once the user moved one,
       // our override wins (and survives a restart).
       const gd = service?.gen_defaults;
