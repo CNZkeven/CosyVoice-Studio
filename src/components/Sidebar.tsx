@@ -1,4 +1,4 @@
-import { Compass, AudioWaveform, Server, Mic, History, Settings } from 'lucide-react';
+import { Compass, AudioWaveform, Server, Mic, History, Settings, Info } from 'lucide-react';
 import { useStudio } from '../store';
 
 const NAV = [
@@ -37,6 +37,14 @@ export function Sidebar() {
       </nav>
 
       <div className="cs-side-foot">
+        <button
+          className={`cs-nav-item ${view === 'about' ? 'active' : ''}`}
+          aria-current={view === 'about' ? 'page' : undefined}
+          onClick={() => setView('about')}
+        >
+          <span className="cs-nav-ind"><Info size={22} /></span>
+          详情
+        </button>
         <button
           className={`cs-nav-item ${view === 'settings' ? 'active' : ''}`}
           aria-current={view === 'settings' ? 'page' : undefined}

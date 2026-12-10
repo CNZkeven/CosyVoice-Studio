@@ -35,6 +35,7 @@ const ANCHORS = {
   history: [['.hist-list', RADIUS], ['.hist-select', RADIUS]],
   settings: [['.set-card', RADIUS]],
   clone: [['.clone-card', RADIUS], ['.clone-drop', RADIUS]],
+  about: [['.about-hero', RADIUS], ['.about-card', RADIUS], ['.about-ver', RADIUS], ['.about-link', RADIUS]],
 };
 
 // deliberate exceptions, with the reason they exist
@@ -86,7 +87,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 940, dev
 await send('Page.navigate', { url: PAGE_URL });
 await sleep(2600);
 
-const VIEWS = ['square', 'synth', 'stream', 'clone', 'history', 'settings'];
+const VIEWS = ['square', 'synth', 'stream', 'clone', 'history', 'settings', 'about'];
 const report = {};
 const problems = [];
 

@@ -10,6 +10,7 @@ import { HistoryDrawer } from './components/HistoryDrawer';
 import { ClonePage } from './components/ClonePage';
 import { HistoryPage } from './components/HistoryPage';
 import { SettingsPage } from './components/SettingsPage';
+import { AboutPage } from './components/AboutPage';
 import { AppDialogHost, InstallOverlay } from './components/InstallOverlay';
 import { BootCard } from './components/BootCard';
 
@@ -83,6 +84,7 @@ export default function App() {
           {view === 'stream' && <StreamPage />}
           {view === 'clone' && <ClonePage />}
           {view === 'settings' && <SettingsPage />}
+          {view === 'about' && <AboutPage />}
           {view === 'history' && <HistoryPage />}
         </main>
         <HistoryDrawer />

@@ -58,6 +58,22 @@ export interface ServerState {
   elapsedMs: number;
 }
 
+export interface AppInfo {
+  name: string;
+  version: string;
+  packaged: boolean;
+  electron: string;
+  chrome: string;
+  node: string;
+  v8: string;
+  platform: string;
+  arch: string;
+  osVersion: string;
+  userData: string;
+  logs: string;
+  exec: string;
+}
+
 export interface WindowStudio {
   serverUrl(): Promise<string>;
   server: {
@@ -70,6 +86,9 @@ export interface WindowStudio {
   app: {
     relaunch(): Promise<void>;
     showWindow(): Promise<void>;
+    info(): Promise<AppInfo>;
+    openFolder(which: 'userData' | 'logs' | 'install' | 'audio'): Promise<{ ok: boolean; message?: string }>;
+    openExternal(url: string): Promise<{ ok: boolean; message?: string }>;
   };
   win: {
     minimize(): void;
@@ -113,6 +132,10 @@ declare global {
   interface Window {
     studio?: WindowStudio;
   }
+
+  /** Injected by Vite from package.json; the bridge is the source of truth in
+   *  Electron, this is only the fallback when the page runs in a plain browser. */
+  const __APP_VERSION__: string;
 }
 
 export const CAT_LABELS: Record<string, string> = {

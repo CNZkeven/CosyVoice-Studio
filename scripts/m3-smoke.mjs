@@ -137,7 +137,7 @@ const anatomy = await evaluate(`(() => {
 })()`);
 
 if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
-if (anatomy.navCount !== 6) problems.push('expected 5 destinations + settings on the rail, got ' + anatomy.navCount);
+if (anatomy.navCount !== 7) problems.push('expected 5 destinations + details + settings on the rail, got ' + anatomy.navCount);
 if (!anatomy.navLabels.includes('合成')) problems.push('composer destination missing from the rail: ' + anatomy.navLabels);
 if (anatomy.indRadius !== '28px') problems.push('nav indicator is not on the one radius: ' + anatomy.indRadius);
 if (anatomy.indSize[0] !== 64 || anatomy.indSize[1] !== 64) problems.push('nav indicator is not 64x64 (28px would clamp to a circle on 56): ' + anatomy.indSize);

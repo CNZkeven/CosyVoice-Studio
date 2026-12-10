@@ -26,6 +26,16 @@ contextBridge.exposeInMainWorld('studio', {
   app: {
     relaunch: () => ipcRenderer.invoke('app:relaunch'),
     showWindow: () => ipcRenderer.invoke('window:show'),
+    info: () => ipcRenderer.invoke('app:info') as Promise<{
+      name: string; version: string; packaged: boolean;
+      electron: string; chrome: string; node: string; v8: string;
+      platform: string; arch: string; osVersion: string;
+      userData: string; logs: string; exec: string;
+    }>,
+    openFolder: (which: 'userData' | 'logs' | 'install' | 'audio') =>
+      ipcRenderer.invoke('app:openFolder', which) as Promise<{ ok: boolean; message?: string }>,
+    openExternal: (url: string) =>
+      ipcRenderer.invoke('app:openExternal', url) as Promise<{ ok: boolean; message?: string }>,
   },
   win: {
     minimize: () => ipcRenderer.invoke('win:minimize'),

@@ -407,13 +407,19 @@ function createWindow() {
     minWidth: 980,
     minHeight: 660,
     frame: false,
-    backgroundColor: '#F6F3EF',
+    backgroundColor: '#FFFFFF',
     titleBarStyle: 'hidden',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+  // Credit links live in the system browser; a bare <a target=_blank> would
+  // otherwise open a chrome-less Electron window we do not control.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
   });
   win.on('maximize', () => win?.webContents.send('window:maximized', true));
   win.on('unmaximize', () => win?.webContents.send('window:maximized', false));
@@ -490,6 +496,65 @@ ipcMain.handle('app:relaunch', () => {
   app.relaunch();
   app.exit(0);
 });
+
+// ---- about page -----------------------------------------------------------
+// Everything the detail page shows about the build comes from one place: the
+// process that actually owns the version (main), not a hand-typed string in
+// the renderer. In the browser preview there is no bridge, so the page falls
+// back to a Vite-injected package version and the UA.
+const OPEN_FOLDERS: Record<string, () => string> = {
+  userData: () => userDir(),
+  logs: () => app.getPath('logs'),
+  install: () => path.dirname(app.getPath('exe')),
+  audio: () => audioCacheDir(),
+};
+
+ipcMain.handle('app:info', () => ({
+  name: app.getName(),
+  version: app.getVersion(),
+  packaged: app.isPackaged,
+  electron: process.versions.electron || '',
+  chrome: process.versions.chrome || '',
+  node: process.versions.node || '',
+  v8: process.versions.v8 || '',
+  platform: process.platform,
+  arch: process.arch,
+  osVersion: process.getSystemVersion(),
+  userData: userDir(),
+  logs: app.getPath('logs'),
+  exec: app.getPath('exe'),
+}));
+
+ipcMain.handle('app:openFolder', async (_e, which: unknown) => {
+  const key = typeof which === 'string' ? which : '';
+  const dir = OPEN_FOLDERS[key]?.();
+  if (!dir) return { ok: false, message: '不认识的目录' };
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { /* read-only is fine, open will report */ }
+  const err = await shell.openPath(dir);
+  return err ? { ok: false, message: err } : { ok: true, message: dir };
+});
+
+// Only the pages this app actually credits. The about page should not be able
+// to turn into a browser launcher for arbitrary URLs.
+const TRUSTED_HOSTS = new Set([
+  'github.com',
+  'www.apache.org',
+  'apache.org',
+  'www.electronjs.org',
+  'react.dev',
+  'lucide.dev',
+]);
+ipcMain.handle('app:openExternal', async (_e, raw: unknown) => {
+  if (typeof raw !== 'string') return { ok: false };
+  let u: URL;
+  try { u = new URL(raw); } catch { return { ok: false, message: '链接格式不对' }; }
+  const local = (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.protocol === 'http:';
+  const trusted = u.protocol === 'https:' && TRUSTED_HOSTS.has(u.hostname);
+  if (!local && !trusted) return { ok: false, message: '链接不在白名单里' };
+  await shell.openExternal(u.toString());
+  return { ok: true };
+});
+
 
 // Native file picker for env/model archives. Electron 32+ dropped File.path,
 // so a renderer <input type=file> would hand us a bare File object; the setup
