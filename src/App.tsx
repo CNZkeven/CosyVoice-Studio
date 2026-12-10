@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Power, X } from 'lucide-react';
 import { useStudio } from './store';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
@@ -17,7 +18,7 @@ import { SetupWizard } from './components/SetupWizard';
 import { BootCard } from './components/BootCard';
 
 export default function App() {
-  const { view, theme, bootstrap, serverOnline, serverPhase, serverAttempt } = useStudio();
+  const { view, theme, bootstrap, serverOnline, serverPhase, serverAttempt, restartHint, clearRestartHint } = useStudio();
 
   useEffect(() => {
     void bootstrap();
@@ -81,6 +82,20 @@ export default function App() {
       <div className="cs-body">
         <Sidebar />
         <main className="cs-main">
+          {restartHint && (
+            <div className="restart-banner" role="status">
+              <span className="restart-banner-txt">{restartHint}</span>
+              <button
+                className="cs-tonal sm"
+                onClick={() => void window.studio?.app.relaunch()}
+              >
+                <Power size={16} />立即重启
+              </button>
+              <button className="cs-iconbtn" aria-label="暂不重启" onClick={clearRestartHint}>
+                <X size={16} />
+              </button>
+            </div>
+          )}
           {view === 'square' && <VoiceSquare />}
           {view === 'synth' && <SynthPage />}
           {view === 'stream' && <StreamPage />}

@@ -160,6 +160,16 @@ interface StudioState {
   /** Reconnect after an install: start/restart the backend, then re-bootstrap. */
   reconnectBackend(): Promise<boolean>;
 
+  // ---- pending-restart banner --------------------------------------------
+  // Big installs (env archives, model packages) only take effect after the
+  // app restarts. Instead of restarting the backend right away and then
+  // asking the user to restart the app anyway (a wasted boot), installs set
+  // this hint; a banner above every page offers a one-click relaunch and the
+  // user is free to keep downloading other things first.
+  restartHint: string | null;
+  setRestartHint(reason: string): void;
+  clearRestartHint(): void;
+
   // history playback (single global <audio>, so only one clip plays at a time)
   histId: string | null;
   histPlaying: boolean;
@@ -533,6 +543,9 @@ export const useStudio = create<StudioState>((set, get) => ({
   patchInstall: (patch) => set((s) => (s.installJob ? { installJob: { ...s.installJob, ...patch } } : {})),
   finishInstall: (patch) => set((s) => (s.installJob ? { installJob: { ...s.installJob, ...patch, percent: 100 } } : {})),
   clearInstall: () => set({ installJob: null }),
+  restartHint: null,
+  setRestartHint: (reason) => set({ restartHint: reason }),
+  clearRestartHint: () => set({ restartHint: null }),
   showDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),
   reconnectBackend: async () => {

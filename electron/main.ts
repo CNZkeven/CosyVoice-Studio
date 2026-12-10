@@ -1171,10 +1171,10 @@ ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov' |
       speed: 0, etaSec: 0, file: ENV_ARCHIVE, fileIndex: 1, fileCount: 1, message: '正在解压推理环境',
     });
     const res = await installEnv(archive, 'gpu');
-    if (res.ok) {
-      fs.rmSync(archive, { force: true });
-      void restartServer();
-    }
+    if (res.ok) fs.rmSync(archive, { force: true });
+    // No restart here: the new env only activates after an app relaunch anyway,
+    // so booting the backend now would be thrown away. The renderer raises the
+    // pending-restart banner instead and the user relaunches when ready.
     return res;
   }
   if (job === 'app-update') {

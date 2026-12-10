@@ -34,7 +34,7 @@ const fmtSize = (n: number): string => {
  */
 export function DownloadsPage() {
   const {
-    beginInstall, patchInstall, clearInstall, showDialog, reconnectBackend,
+    beginInstall, patchInstall, clearInstall, showDialog, reconnectBackend, setRestartHint,
   } = useStudio();
 
   // ---- software update -----------------------------------------------------
@@ -53,7 +53,6 @@ export function DownloadsPage() {
   const [backendBusy, setBackendBusy] = useState(false);
   const [modelStatus, setModelStatus] = useState<{ found: boolean; dir: string } | null>(null);
   const [modelBusy, setModelBusy] = useState(false);
-  const [modelMsg, setModelMsg] = useState('');
   const [ovStatus, setOvStatus] = useState<{ installed: boolean; dir?: string } | null>(null);
 
   useEffect(() => {
@@ -129,20 +128,13 @@ export function DownloadsPage() {
         showDialog({ tone: 'error', title: `${label}安装失败`, message: r?.message || '未知错误' });
         return;
       }
-      patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
-      const ok = await reconnectBackend();
+      // No backend restart and no "建议重启" dialog: the new env activates on the
+      // next app launch regardless, so booting the backend now is thrown-away
+      // work. The banner above every page carries the one-click relaunch.
       clearInstall();
       const st = await window.studio?.backend.status();
       if (st) setBackendStatus(st);
-      showDialog({
-        tone: ok ? 'ok' : 'warn',
-        title: ok ? '安装完成' : '安装完成，但后端未连接',
-        message: ok
-          ? `${label}已就绪，后端服务已自动启动并连接成功。建议重启应用让全部设置彻底生效。`
-          : `${label}已安装，但后端没能自动连接。请重启应用，然后到本页确认环境状态；若仍失败，检查环境包是否完整。`,
-        restart: true,
-        cancelLabel: '稍后',
-      });
+      setRestartHint(`${label}已安装，重启应用后启用新环境。`);
     } finally {
       setBackendBusy(false);
     }
@@ -173,26 +165,15 @@ export function DownloadsPage() {
       showDialog({ tone: 'error', title: 'GPU 环境包下载失败', message: r.message || '未知错误' });
       return;
     }
-    patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
-    const ok = await reconnectBackend();
     clearInstall();
     const st = await b.backend.status();
     if (st) setBackendStatus(st);
-    showDialog({
-      tone: ok ? 'ok' : 'warn',
-      title: ok ? '安装完成' : '安装完成，但后端未连接',
-      message: ok
-        ? 'GPU 推理环境已就绪，后端服务已自动启动并连接成功。建议重启应用让全部设置彻底生效。'
-        : 'GPU 推理环境已安装，但后端没能自动连接。请重启应用，然后到本页确认环境状态。',
-      restart: true,
-      cancelLabel: '稍后',
-    });
+    setRestartHint('GPU 推理环境已安装，重启应用后启用新环境。');
     setBackendBusy(false);
   };
 
   const installModels = async () => {
     setModelBusy(true);
-    setModelMsg('');
     try {
       const pick = await window.studio?.backend.pickArchive('选择模型包');
       if (!pick?.picked || !pick.path) return;
@@ -206,21 +187,10 @@ export function DownloadsPage() {
         showDialog({ tone: 'error', title: '模型包安装失败', message: r?.message || '未知错误' });
         return;
       }
-      patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
-      const ok = await reconnectBackend();
       clearInstall();
       const st = await window.studio?.models.status();
       if (st) setModelStatus(st);
-      setModelMsg(r.message);
-      showDialog({
-        tone: ok ? 'ok' : 'warn',
-        title: ok ? '模型安装完成' : '模型安装完成，但后端未连接',
-        message: ok
-          ? '模型文件已就绪，后端服务已自动连接。建议重启应用后再开始合成。'
-          : '模型文件已就绪，但后端没能自动连接。请重启应用后确认模型与后端状态。',
-        restart: true,
-        cancelLabel: '稍后',
-      });
+      setRestartHint('模型文件已更新，重启应用后加载新模型。');
     } finally {
       setModelBusy(false);
     }
@@ -238,7 +208,9 @@ export function DownloadsPage() {
       showDialog({ tone: 'error', title: 'OpenVINO 模型下载失败', message: r.message || '未知错误' });
       return;
     }
-    patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
+    patchInstall({ percent: 100, phase: 'starting', stage: '正在刷新引擎信息…' });
+    // main restarts the backend on its own after the IR lands; just wait for it
+    // so the availability list the settings page shows is already fresh.
     await reconnectBackend();
     clearInstall();
     const s = await b.dl.status();
@@ -428,36 +400,43 @@ export function DownloadsPage() {
           <div className="set-row">
             <div className="set-row-txt">
               <b><FileArchive size={16} style={{ verticalAlign: -2, marginRight: 6 }} />语音模型权重</b>
-              <span>精简约 5.4 GB / 完整约 9.1 GB · 支持断点续传</span>
+              <span>{modelStatus?.found
+                ? `已就绪 · ${modelStatus.dir}`
+                : '精简约 5.4 GB / 完整约 9.1 GB · 支持断点续传'}</span>
             </div>
             <div className="set-row-ctl">
-              <button
-                className="cs-tonal sm"
-                onClick={() => window.dispatchEvent(new Event('cosy:setup'))}
-              >
-                <CloudDownload size={18} />在线下载
-              </button>
-              <button className="cs-tonal sm" disabled={modelBusy} onClick={() => void installModels()}>
-                <PackageCheck size={18} />选择模型包并安装
-              </button>
+              {modelStatus?.found ? (
+                <span className="st-env-badge ok">已安装</span>
+              ) : (
+                <>
+                  <button
+                    className="cs-tonal sm"
+                    onClick={() => window.dispatchEvent(new Event('cosy:setup'))}
+                  >
+                    <CloudDownload size={18} />在线下载
+                  </button>
+                  <button className="cs-tonal sm" disabled={modelBusy} onClick={() => void installModels()}>
+                    <PackageCheck size={18} />选择模型包并安装
+                  </button>
+                </>
+              )}
             </div>
           </div>
-          {modelMsg && (
-            <div className="set-row">
-              <span className={modelMsg.includes('完成') || modelMsg.includes('已存在') ? 'st-test ok' : 'st-test'} style={{ marginTop: 0 }}>{modelMsg}</span>
-            </div>
-          )}
           <div className="set-row">
             <div className="set-row-txt">
               <b><HardDrive size={16} style={{ verticalAlign: -2, marginRight: 6 }} />OpenVINO 模型（核显 / NPU 推理用）</b>
-              <span>{ovStatus ? (ovStatus.installed ? `已就绪 · ${ovStatus.dir}` : '未下载 · 约 2.7 GB · 下载后可在设置页切换 OpenVINO 引擎') : '检测中…'}</span>
+              <span>{ovStatus
+                ? (ovStatus.installed ? `已就绪 · ${ovStatus.dir}` : '未下载 · 约 2.7 GB · 下载后可在设置页切换 OpenVINO 引擎')
+                : '检测中…'}</span>
             </div>
             <div className="set-row-ctl">
-              {!ovStatus?.installed && (
+              {ovStatus?.installed ? (
+                <span className="st-env-badge ok">已安装</span>
+              ) : ovStatus ? (
                 <button className="cs-tonal sm" disabled={backendBusy} onClick={() => void downloadOv()}>
                   <CloudDownload size={18} />在线下载
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
