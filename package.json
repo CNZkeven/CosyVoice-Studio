@@ -1,6 +1,6 @@
 {
   "name": "cosyvoice-studio",
-  "version": "0.3.39",
+  "version": "0.3.40",
   "description": "CosyVoice3 Studio - a music-player style TTS workbench",
   "author": "Yuukisnow",
   "main": "dist-electron/main.js",
@@ -11,8 +11,8 @@
     "build:electron": "tsc -p electron/tsconfig.json",
     "start": "npm run build:renderer && npm run build:electron && electron .",
     "sync:backend": "node scripts/sync-backend.cjs",
-    "dist": "npm run build:renderer && npm run build:electron && npm run sync:backend && node scripts/stage-openvino.cjs && electron-builder --win",
-    "dist:dir": "npm run build:renderer && npm run build:electron && npm run sync:backend && node scripts/stage-openvino.cjs && electron-builder --win dir",
+    "dist": "npm run build:renderer && npm run build:electron && npm run sync:backend && node scripts/stage-openvino.cjs && node scripts/patch-nsis.cjs && electron-builder --win",
+    "dist:dir": "npm run build:renderer && npm run build:electron && npm run sync:backend && node scripts/stage-openvino.cjs && node scripts/patch-nsis.cjs && electron-builder --win dir",
     "shape-audit": "node scripts/shape-audit.mjs",
     "progress-smoke": "node scripts/progress-smoke.mjs",
     "about-smoke": "node scripts/about-smoke.mjs",
