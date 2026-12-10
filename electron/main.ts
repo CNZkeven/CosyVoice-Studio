@@ -842,7 +842,9 @@ ipcMain.handle('backend:status', () => {
     envDir: b?.envPath || '',
     gpuInstalled, cpuInstalled, cpuBundled, cpuDownloaded: userCpu,
     gpuCompatible: !gpuInstalled || gpuVer >= EXPECTED_ENV_VERSION,
-    cpuCompatible: !cpuInstalled || cpuVer >= EXPECTED_ENV_VERSION,
+    // only a *downloaded* CPU env can be stale — the bundled copy ships with
+    // this exact build, so it can never be incompatible
+    cpuCompatible: !userCpu || cpuVer >= EXPECTED_ENV_VERSION,
     autoLoad: readAutoLoad(),
   };
 });

@@ -94,6 +94,55 @@ export function SettingsPage() {
   };
   const needsOv = engines.some((e) => e.id !== 'torch' && !e.available && e.reason.includes('OpenVINO 模型'));
 
+  // The GPU env archive lives in the same ModelScope model repo as the weights.
+  // dl.start('env-gpu') downloads it and then runs the exact same extract /
+  // install path as a hand-picked archive, so the install overlay keeps
+  // working — only the download phase needs its own progress feed here.
+  useEffect(() => {
+    const b = typeof window !== 'undefined' ? window.studio : undefined;
+    if (!b?.dl) return;
+    b.dl.onProgress((p) => {
+      if (p.job !== 'env-gpu') return;
+      const st = useStudio.getState();
+      if (!st.installJob || st.installJob.kind !== 'env-gpu') return;
+      if (p.phase === 'download' || p.phase === 'listing' || p.phase === 'verify') {
+        const speed = p.speed > 0 ? ` · ${(p.speed / 1048576).toFixed(1)} MB/s` : '';
+        st.patchInstall({ percent: Math.max(2, Math.round(p.percent)), stage: `下载中 ${Math.round(p.percent)}%${speed}` });
+      }
+    });
+  }, []);
+
+  const downloadEnvGpu = async () => {
+    const b = typeof window !== 'undefined' ? window.studio : undefined;
+    if (!b?.dl || backendBusy) return;
+    setBackendBusy(true);
+    setBackendMsg('');
+    beginInstall({ kind: 'env-gpu', title: '正在下载 GPU 推理环境', subtitle: 'CosyVoice_Env_GPU.7z · 约 2.3 GB · 来自 ModelScope' });
+    const r = await b.dl.start('env-gpu');
+    if (!r.ok) {
+      clearInstall();
+      setBackendBusy(false);
+      showDialog({ tone: 'error', title: 'GPU 环境包下载失败', message: r.message || '未知错误' });
+      return;
+    }
+    patchInstall({ percent: 100, phase: 'starting', stage: '正在启动后端服务…' });
+    const ok = await reconnectBackend();
+    clearInstall();
+    const st = await b.backend.status();
+    if (st) setBackendStatus(st);
+    setBackendMsg(ok ? 'GPU 推理环境安装完成，后端已连接' : 'GPU 推理环境安装完成');
+    showDialog({
+      tone: ok ? 'ok' : 'warn',
+      title: ok ? '安装完成' : '安装完成，但后端未连接',
+      message: ok
+        ? 'GPU 推理环境已就绪，后端服务已自动启动并连接成功。建议重启应用让全部设置彻底生效。'
+        : 'GPU 推理环境已安装，但后端没能自动连接。请重启应用，然后到设置页确认环境状态。',
+      restart: true,
+      cancelLabel: '稍后',
+    });
+    setBackendBusy(false);
+  };
+
   // 1 s heartbeat only while the backend is booting, so "已等待 12s" is real
   useEffect(() => {
     if (serverOnline || serverPhase !== 'starting') return;
@@ -520,14 +569,27 @@ export function SettingsPage() {
                 <b>GPU 推理环境</b>
                 <span className={`st-env-badge ${backendStatus?.gpuInstalled ? 'ok' : ''}`}>{backendStatus?.gpuInstalled ? '已安装' : '未安装'}</span>
               </div>
-              <p>CosyVoice_Env_GPU_*.7z · 约 2.3 GB · 含 CUDA 加速（需 N 卡）</p>
+              <p>CosyVoice_Env_GPU.7z · 约 2.3 GB · 含 CUDA 加速（需 N 卡）与完整 OpenVINO</p>
               {backendStatus && !backendStatus.gpuCompatible && (
                 <p className="st-test fail">推理环境与新版应用不兼容，请重新安装环境包</p>
               )}
-              <button className={backendStatus?.gpuInstalled ? 'cs-ghost sm' : 'cs-tonal sm'} disabled={backendBusy}
-                onClick={() => void (backendStatus?.gpuInstalled ? uninstallEnv('gpu') : installEnv('gpu'))}>
-                {backendStatus?.gpuInstalled ? '卸载' : '选择环境包并安装'}
-              </button>
+              {backendStatus?.gpuInstalled ? (
+                <button className="cs-ghost sm" disabled={backendBusy}
+                  onClick={() => void uninstallEnv('gpu')}>
+                  卸载
+                </button>
+              ) : (
+                <div className="st-env-btns">
+                  <button className="cs-tonal sm" disabled={backendBusy}
+                    onClick={() => void downloadEnvGpu()}>
+                    <CloudDownload size={18} />在线下载
+                  </button>
+                  <button className="cs-ghost sm" disabled={backendBusy}
+                    onClick={() => void installEnv('gpu')}>
+                    选择环境包并安装
+                  </button>
+                </div>
+              )}
             </div>
             <div className="st-env-card">
               <div className="st-env-head">
@@ -539,9 +601,7 @@ export function SettingsPage() {
               <p>{backendStatus?.cpuBundled ? '随安装包提供，无需额外下载 · 无显卡也能跑，速度约为实时的 1/3' : 'CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢'}</p>
               {backendStatus && !backendStatus.cpuCompatible && (
                 <p className="st-test fail">
-                  {backendStatus.cpuDownloaded
-                    ? '检测到旧版 CPU 环境（无 OpenVINO），已自动改用内置环境；可卸载旧环境释放约 1 GB'
-                    : '推理环境与新版应用不兼容，请重新安装环境包'}
+                  检测到旧版 CPU 环境（无 OpenVINO），已自动改用内置环境；可卸载旧环境释放约 1 GB
                 </p>
               )}
               {backendStatus?.cpuDownloaded && (

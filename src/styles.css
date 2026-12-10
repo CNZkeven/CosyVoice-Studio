@@ -1335,6 +1335,8 @@
 }
 .st-env-badge.ok { color: var(--md-on-success-container); background: var(--md-success-container); }
 .st-env-card p { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); flex: 1; }
+.st-env-btns { display: flex; gap: 8px; }
+.st-env-btns button { flex: 1; justify-content: center; }
 .st-progress { height: 4px; border-radius: var(--shape-r); background: var(--md-surface-container-highest); overflow: hidden; margin-top: 10px; }
 .st-progress > div { height: 100%; border-radius: var(--shape-r); background: var(--md-primary); transition: width 0.2s; }
 
