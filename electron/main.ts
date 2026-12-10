@@ -544,11 +544,22 @@ const TRUSTED_HOSTS = new Set([
   'react.dev',
   'lucide.dev',
 ]);
+/** http is only for our own server. Plain loopback covers the default, but with
+ *  LAN listening on the about page links to http://192.168.x.x:51701/docs, which
+ *  is exactly what the user is meant to open on another device. Keep it to
+ *  private ranges so this can never become a generic http launcher. */
+const isLocalHost = (h: string): boolean =>
+  h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]'
+  || /^10\./.test(h)
+  || /^192\.168\./.test(h)
+  || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  || h.endsWith('.local');
+
 ipcMain.handle('app:openExternal', async (_e, raw: unknown) => {
   if (typeof raw !== 'string') return { ok: false };
   let u: URL;
   try { u = new URL(raw); } catch { return { ok: false, message: '链接格式不对' }; }
-  const local = (u.hostname === '127.0.0.1' || u.hostname === 'localhost') && u.protocol === 'http:';
+  const local = u.protocol === 'http:' && isLocalHost(u.hostname);
   const trusted = u.protocol === 'https:' && TRUSTED_HOSTS.has(u.hostname);
   if (!local && !trusted) return { ok: false, message: '链接不在白名单里' };
   await shell.openExternal(u.toString());

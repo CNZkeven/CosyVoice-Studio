@@ -67,7 +67,7 @@ function Row({ label, value, mono, actions }: RowProps) {
 }
 
 export function AboutPage() {
-  const { health, serverOnline } = useStudio();
+  const { health, serverOnline, serviceConfig } = useStudio();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [logPath, setLogPath] = useState('');
   const [note, setNote] = useState('');
@@ -113,6 +113,14 @@ export function AboutPage() {
   };
 
   const installDir = useMemo(() => info?.exec.replace(/[\\/][^\\/]+$/, '') || '', [info]);
+  // The bridge base is always loopback (the renderer talks to its own server).
+  // What the page *shows* is the address another device would use: once the
+  // user opens LAN listening the server binds 0.0.0.0, so publish its LAN URL
+  // instead of telling every phone on the network to call 127.0.0.1.
+  const lanMode = serviceConfig?.listen === 'lan';
+  const serviceUrl = (lanMode && serviceConfig?.urls.lan) || baseUrl();
+  const servicePort = serviceConfig?.port || Number(serviceUrl.split(':').pop()) || 51701;
+
   const audioDir = useMemo(() => (info?.userData ? `${info.userData}\\audio` : ''), [info]);
   const mode = info
     ? (info.packaged ? '安装版' : info.electron ? '源码运行' : '浏览器预览')
@@ -230,12 +238,17 @@ export function AboutPage() {
           <div className="about-rows">
             <Row
               label="服务地址"
-              value={baseUrl()}
+              value={(
+                <>
+                  {serviceUrl}
+                  {lanMode && <span className="about-mini">局域网</span>}
+                </>
+              )}
               mono
               actions={(
                 <>
-                  {copyBtn(baseUrl(), '服务地址')}
-                  <button className="about-link" onClick={() => void openLink(`${baseUrl()}/docs`)}>
+                  {copyBtn(serviceUrl, '服务地址')}
+                  <button className="about-link" onClick={() => void openLink(`${serviceUrl}/docs`)}>
                     <ExternalLink size={14} />文档
                   </button>
                 </>
@@ -290,6 +303,11 @@ export function AboutPage() {
               />
             )}
           </div>
+          {lanMode && (
+            <p className="about-note">
+              已开启局域网监听，同一网络下的设备可用上面的地址访问；本机仍可用 http://127.0.0.1:{servicePort}。
+            </p>
+          )}
           <p className="about-note">删除用户数据目录会同时清掉自定义音色与合成历史；音频缓存可以在设置页单独清理。</p>
         </section>
 
