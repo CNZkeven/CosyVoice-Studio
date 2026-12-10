@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AudioWaveform, Loader2, Play, Square, Globe, KeyRound, Boxes, Gauge, Copy, RefreshCw, Wand2, ChevronDown, History, Check, Activity,
+  Loader2, Play, Globe, KeyRound, Boxes, Gauge, Copy, RefreshCw, Wand2, ChevronDown, History, Check, Activity,
 } from 'lucide-react';
 import { useStudio } from '../store';
 import * as api from '../api';
@@ -14,15 +14,29 @@ const GEN_DEFAULTS = {
   max_ratio: 20, min_ratio: 2, sent_min_len: 18, text_frontend: true,
 };
 
-type SecId = 'api' | 'auth' | 'service' | 'params' | 'examples' | 'testrun' | 'metrics' | 'log';
+type SecId = 'api' | 'auth' | 'service' | 'params' | 'examples' | 'metrics' | 'log';
 
-const ALL_IDS: SecId[] = ['testrun', 'params', 'api', 'auth', 'service', 'examples', 'metrics', 'log'];
+const ALL_IDS: SecId[] = ['params', 'api', 'auth', 'service', 'examples', 'metrics', 'log'];
 const MIN_COL_W = 460;   // px, below this reduce column count
 const MAX_COLS = 3;
+const CARD_GAP = 16;
 
-function distribute(order: SecId[], colCount: number): SecId[][] {
+/** Fill the columns by measured card height, not by round-robin: round-robin
+ *  only balances when the cards happen to be similar, and dropping one card
+ *  left a 250px hole at the bottom of the second column. */
+function balance(order: SecId[], colCount: number, weights: Record<string, number>): SecId[][] {
   const cols: SecId[][] = Array.from({ length: colCount }, () => []);
-  order.forEach((id, i) => cols[i % colCount].push(id));
+  if (!order.every((id) => weights[id] > 0)) {
+    order.forEach((id, i) => cols[i % colCount].push(id));
+    return cols;
+  }
+  const used = new Array(colCount).fill(0);
+  for (const id of order) {
+    let target = 0;
+    for (let i = 1; i < colCount; i++) if (used[i] < used[target]) target = i;
+    cols[target].push(id);
+    used[target] += weights[id] + CARD_GAP;
+  }
   return cols;
 }
 
@@ -81,9 +95,9 @@ async function copy(text: string): Promise<void> {
 
 export function StreamPage() {
   const {
-    text, setText, status, generate, cancelGenerate, lastMetrics,
+    lastMetrics,
     serviceConfig, setServiceConfig, localApiKey, setLocalApiKey,
-    voices, currentVoiceId, selectVoice,
+    voices, currentVoiceId,
     models, health, modelSwitching, switchModel, serverOnline,
   } = useStudio();
 
@@ -102,6 +116,7 @@ export function StreamPage() {
   const [copied, setCopied] = useState<string>('');
 
   const [colCount, setColCount] = useState(2);
+  const [cardH, setCardH] = useState<Record<string, number>>({});
   const flowRef = useRef<HTMLDivElement | null>(null);
 
   // adaptive column count: each column stays within ~400-700px
@@ -110,17 +125,26 @@ export function StreamPage() {
     if (!el) return;
     const ro = new ResizeObserver(() => {
       const n = Math.max(1, Math.min(MAX_COLS, Math.floor(el.clientWidth / MIN_COL_W)));
-      setColCount(n);
+      setColCount((prev) => (prev === n ? prev : n));
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  const generating = status === 'generating';
-  const playing = status === 'playing';
+  // Cards keep their width wherever they sit, so their heights are a fair
+  // weight. Re-measure when the column count changes (the widths change then).
+  useLayoutEffect(() => {
+    const heights: Record<string, number> = {};
+    for (const el of document.querySelectorAll<HTMLElement>('.st-flow .st-sec')) {
+      heights[el.id.replace('st-sec-', '')] = el.getBoundingClientRect().height;
+    }
+    if (Object.keys(heights).length === ALL_IDS.length) setCardH(heights);
+  }, [colCount]);
+
+  const columns = useMemo(() => balance(ALL_IDS, colCount, cardH), [colCount, cardH]);
+
   const cfg = serviceConfig;
   const gd = cfg?.gen_defaults;
-  const voice = voices.find((v) => v.id === currentVoiceId);
 
   const serviceEnabled = cfg?.tts_enabled ?? true;
 
@@ -174,43 +198,7 @@ export function StreamPage() {
     ? `ws://${apiUrl.replace(/^https?:\/\//, '')}/api/ws?token=${localApiKey || '<你的Key>'}`
     : `ws://${apiUrl.replace(/^https?:\/\//, '')}/api/ws`;
 
-  const startGenerate = () => (generating ? cancelGenerate() : void generate());
-
   // ---------- section bodies ----------
-  const testrunBody = (
-    <>
-      <div className="st-field">
-        <label>试跑音色<em>当前：{voice ? `${voice.name} · ${voice.tags.join(' · ')}` : '—'}</em></label>
-        <div className="st-row">
-          <select value={currentVoiceId} onChange={(e) => selectVoice(e.target.value)} aria-label="试跑音色">
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>{v.name} · {v.tags.join('/')}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <textarea
-        className="st-textarea"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={5}
-        placeholder="输入要合成的内容…"
-        aria-label="试跑文本"
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) startGenerate(); }}
-      />
-      <button
-        className={`st-generate ${generating ? 'stop' : ''}`}
-        disabled={!serverOnline || (!text.trim() && !generating)}
-        onClick={startGenerate}
-      >
-        {generating ? <><Square size={18} />停止生成</> : <><AudioWaveform size={18} />开始合成</>}
-      </button>
-      <p className="st-hint">
-        {generating ? '正在按服务默认参数逐句生成…' : playing ? '播放中，见底部播放栏。' : '用当前服务配置试跑一次合成。Ctrl + Enter 也可以触发。'}
-      </p>
-    </>
-  );
-
   const paramsBody = gd && (
     <>
       <div className="st-params-grid">
@@ -380,7 +368,7 @@ export function StreamPage() {
 
   const logBody = (
     <div className="st-log">
-      {synthLog.length === 0 && <div className="empty-tip">暂无合成请求，外部调用或本机试跑后显示在这里</div>}
+      {synthLog.length === 0 && <div className="empty-tip">暂无合成请求，外部调用或本机合成后显示在这里</div>}
       {synthLog.map((e) => (
         <div key={e.id} className={`st-log-item ${e.source}`}>
           <span className="st-log-src">{e.source === 'external' ? `外部 ${e.ip}` : '本机'}</span>
@@ -409,7 +397,6 @@ export function StreamPage() {
   );
 
   const bodies: Record<SecId, { icon: typeof Globe; title: string; note?: string; extra?: React.ReactNode; body: React.ReactNode }> = {
-    testrun: { icon: AudioWaveform, title: '本地试跑', note: '用当前配置合成一句', body: testrunBody },
     params: {
       icon: Gauge, title: '合成默认参数', note: '客户端未传参时生效',
       extra: (
@@ -454,7 +441,7 @@ export function StreamPage() {
         语音合成服务
         <HelpTip
           label="语音合成服务：查看说明"
-          text="本应用就是一个 TTS 服务端。合成采用「流式输出」：文字一进来就开始出声，不必等整段生成完，所以第一句很快就听得到。本机其他程序、局域网设备或公网客户端都能调用下面的接口——先在「本地试跑」里试一句，再把接口交给别的程序。"
+          text="本应用就是一个 TTS 服务端。合成采用「流式输出」：文字一进来就开始出声，不必等整段生成完，所以第一句很快就听得到。本机其他程序、局域网设备或公网客户端都能调用下面的接口——底部的播放栏就能选音色、写文本、直接合成试听，接口再交给别的程序。"
         />
       </h1>
 
@@ -470,10 +457,8 @@ export function StreamPage() {
       </div>
 
       <div className="st-flow" ref={flowRef} style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}>
-        {Array.from({ length: colCount }, (_, ci) => (
-          <div className="st-flow-col" key={ci}>
-            {distribute(ALL_IDS, colCount)[ci].map((id) => card(id))}
-          </div>
+        {columns.map((col, ci) => (
+          <div className="st-flow-col" key={ci}>{col.map((id) => card(id))}</div>
         ))}
       </div>
     </div>

@@ -407,7 +407,7 @@ await sleep(300);
 await evaluate(`(() => { window.__cosy.getState().setView('stream'); return true; })()`, true);
 await sleep(700);
 const stream = await evaluate(`(() => ({
-  sections: [...document.querySelectorAll('.st-sec-head span')].map((s) => s.textContent),
+  sections: [...document.querySelectorAll('.st-sec-head span')].map((s) => s.textContent.trim()).filter(Boolean),
   master: !!document.querySelector('.st-master'),
   masterPos: (() => { const m = document.querySelector('.st-master'); return m ? getComputedStyle(m).position : ''; })(),
   reorderToggle: !!document.querySelector('.st-reorder-ctl'),
@@ -415,7 +415,9 @@ const stream = await evaluate(`(() => ({
   knobW: (() => { const k = document.querySelector('.cs-switch.on .cs-switch-knob'); return k ? Math.round(k.getBoundingClientRect().width) : 0; })(),
   sliders: document.querySelectorAll('input[type=range]').length,
 }))()`);
-if (stream.sections[0] !== '本地试跑') problems.push('stream page does not lead with the test-run card: ' + stream.sections);
+if (stream.sections.length !== 7) problems.push('stream page should have 7 cards (the test-run card is gone): ' + stream.sections);
+if (stream.sections[0] !== '合成默认参数') problems.push('stream page should lead with the defaults card: ' + stream.sections);
+if (stream.sections.includes('本地试跑')) problems.push('stream page still ships the duplicate test-run card: ' + stream.sections);
 // the master switch must stay in the document flow: sticky left a see-through band
 // floating over the cards while scrolling
 if (stream.masterPos === 'sticky' || stream.masterPos === 'fixed') problems.push('master card should not stick: ' + stream.masterPos);

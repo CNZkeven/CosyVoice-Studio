@@ -973,7 +973,7 @@
 
 
 /* ---------- primary button in "stop" state (composer editor) ---------- */
-.cs-primary.stop, .st-generate.stop { background: var(--md-error-container); color: var(--md-on-error-container); }
+.cs-primary.stop { background: var(--md-error-container); color: var(--md-on-error-container); }
 .cs-primary.stop:hover:not(:disabled) { filter: brightness(0.97); }
 
 /* ---------- player ---------- */
@@ -1165,12 +1165,12 @@
 }
 .st-field label em { font-style: normal; font-weight: 400; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
 .st-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.st-row input[type='text'], .st-row input[type='password'], .st-row input[type='number'], .st-row select, .clone-field input[type='text'], .clone-field textarea, .st-textarea {
+.st-row input[type='text'], .st-row input[type='password'], .st-row input[type='number'], .st-row select, .clone-field input[type='text'], .clone-field textarea {
   flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: var(--shape-r);
   background: var(--md-surface-container-highest); border: 1px solid var(--md-outline-variant);
   font-size: 14px; line-height: 20px; transition: border-color var(--dur-short) var(--ease-standard), background var(--dur-short) var(--ease-standard);
 }
-.st-row input:focus, .st-row select:focus, .clone-field input:focus, .clone-field textarea:focus, .st-textarea:focus { border-color: var(--md-primary); background: var(--md-surface-container-high); }
+.st-row input:focus, .st-row select:focus, .clone-field input:focus, .clone-field textarea:focus { border-color: var(--md-primary); background: var(--md-surface-container-high); }
 .st-row input[readonly] { font-family: Consolas, 'Courier New', monospace; font-size: 13px; }
 .st-row input[readonly].placeholder { color: var(--md-outline); }
 .st-row select { cursor: pointer; }
@@ -1181,7 +1181,6 @@
 .st-switch-label { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); }
 .st-key-input { margin-bottom: 8px; }
 .st-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.st-textarea { width: 100%; height: auto; resize: vertical; min-height: 112px; padding: 14px 16px; line-height: 22px; margin-bottom: 12px; }
 
 /* M3 slider */
 .st-field input[type='range'], .md-slider {
@@ -1219,18 +1218,6 @@
 .cs-switch.on .cs-switch-knob { transform: translateX(20px); width: 24px; height: 24px; margin-top: -12px; left: 4px; background: var(--md-on-primary); }
 .cs-switch.on .cs-switch-knob svg { opacity: 1; color: var(--md-primary); }
 
-.st-generate {
-  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px;
-  border-radius: var(--shape-r); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.1px;
-  color: var(--md-on-primary); background: var(--md-primary);
-  transition: box-shadow var(--dur-short) var(--ease-standard), transform var(--dur-short) var(--ease-standard), opacity var(--dur-short) var(--ease-standard);
-}
-.st-generate:hover:not(:disabled) { box-shadow: var(--elev-2); }
-.st-generate:active:not(:disabled) { transform: scale(0.99); }
-.st-generate:disabled { opacity: 0.38; }
-.st-generate.stop { background: var(--md-error-container); color: var(--md-on-error-container); }
-.st-gen-inline { width: auto; height: 40px; padding: 0 20px; }
-.st-hint { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); margin-top: 10px; }
 .st-metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .st-metric {
   background: var(--md-surface-container); border-radius: var(--shape-r);
