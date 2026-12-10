@@ -13,7 +13,8 @@
 //
 // The only corners allowed off that number are listed in EXEMPT, each with
 // the reason it exists: the edge-mounted drawer, the stop glyph inside the
-// round send button, and two ornament circles too large to clamp.
+// round send button, two ornament circles too large to clamp, and the
+// xiaomi-logo icon tiles on the proportional --shape-squircle (38%) token.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,6 +48,16 @@ const EXEMPT = [
   // ornament circles larger than 56px would clamp to squircles at 28px
   { sel: '.cs-bn-art i', why: 'ornament circle' },
   { sel: '.hist-empty-art', why: '72px ornament circle' },
+  // xiaomi-logo rounded squares on the --shape-squircle (38%) token: a fixed
+  // 28px reads as a near-circle on the 58px short-window rail tile and as a
+  // full circle on 32-40px icon badges. Proportional so one silhouette at
+  // every size; the audit cannot pin them to a px value by design.
+  { sel: '.cs-nav-ind', why: 'rail tile squircle 38%' },
+  { sel: '.cs-bn-icon', why: 'banner icon squircle 38%' },
+  { sel: '.synth-card-icon', why: 'card head icon squircle 38%' },
+  { sel: '.set-block-icon', why: 'block head icon squircle 38%' },
+  { sel: '.set-mode-icon', why: 'mode row icon squircle 38%' },
+  { sel: '.about-card-icon', why: 'about card icon squircle 38%' },
 ];
 
 const list = await (await fetch(`http://localhost:${PORT}/json/list`)).json();

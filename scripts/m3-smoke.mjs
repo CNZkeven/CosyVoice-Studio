@@ -139,7 +139,12 @@ const anatomy = await evaluate(`(() => {
 if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
 if (anatomy.navCount !== 8) problems.push('expected 6 destinations + details + settings on the rail, got ' + anatomy.navCount);
 if (!anatomy.navLabels.includes('合成')) problems.push('composer destination missing from the rail: ' + anatomy.navLabels);
-if (anatomy.indRadius !== '28px') problems.push('nav indicator is not on the one radius: ' + anatomy.indRadius);
+// the rail tile sits on --shape-squircle (38%): proportional, so the 64px
+// fullscreen tile and the 58px short-window tile share one silhouette.
+// Chromium echoes the percentage back through getComputedStyle.
+if (!/^(38%|\d+(\.\d+)?px)$/.test(anatomy.indRadius) ||
+    (anatomy.indRadius.endsWith('px') && Math.abs(parseFloat(anatomy.indRadius) / (anatomy.indSize[0] || 1) - 0.38) > 0.01))
+  problems.push('nav indicator is not on the 38% squircle: ' + anatomy.indRadius);
 if (anatomy.indSize[0] !== 64 || anatomy.indSize[1] !== 64) problems.push('nav indicator is not 64x64 (28px would clamp to a circle on 56): ' + anatomy.indSize);
 if (anatomy.searchInBar) problems.push('global search still in the top app bar');
 if (!anatomy.searchOnPage) problems.push('search bar missing on the square page');
@@ -410,12 +415,13 @@ await sleep(150);
 if (keyed !== 'X[breath]Y') problems.push('blurred field lost its caret for the insert: ' + JSON.stringify(keyed));
 await evaluate(`(() => { window.__cosy.getState().setText(''); return null; })()`);
 
-// one shape language: 28px everywhere (the dialog corner). Anything shorter
-// than 56px clamps to a pill on its own, so the number never changes - the
-// element's size does. scripts/shape-audit.mjs checks all six views; this
-// keeps the composer honest inside the main smoke run.
+// one shape language: 28px everywhere (the dialog corner), plus the
+// proportional --shape-squircle (38%) on icon tiles and rail indicators.
+// Anything shorter than 56px clamps to a pill on its own, so the 28px number
+// never changes - the element's size does. scripts/shape-audit.mjs checks
+// all views; this keeps the composer honest inside the main smoke run.
 const shapes = await evaluate(`(() => {
-  const allowed = new Set(['28px']);
+  const allowed = new Set(['28px', '38%']);
   const bad = [];
   document.querySelectorAll('#app *').forEach((el) => {
     const cs = getComputedStyle(el);

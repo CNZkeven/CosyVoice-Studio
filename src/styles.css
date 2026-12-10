@@ -86,8 +86,15 @@
      That is why there is no xs/sm/md/lg/xl ladder any more - adding a
      component means inheriting 28px, not picking a step.
 
-     --shape-circle is only for ornament circles taller than 56px, where
+    --shape-circle is only for ornament circles taller than 56px, where
      28px would read as a squircle instead of a dot.
+
+     --shape-squircle (38%) is the Xiaomi-logo rounded square, used where a
+     fixed 28px would distort the shape instead of rounding it: the rail tile
+     (58px in short windows reads as a near-circle at 28px, 64px fullscreen
+     reads squarer - one look is required) and the icon badges next to block
+     titles (32-40px clamps 28px into a full circle). Being proportional it
+     renders the same silhouette at every size, which is exactly the point.
 
      Deliberate exceptions, both pinned in scripts/shape-audit.mjs:
        .cs-drawer     28 0 0 28  attached to the right edge; rounding the
@@ -96,6 +103,7 @@
 
   --shape-r: 28px;
   --shape-circle: 50%;
+  --shape-squircle: 38%;
 
   /* ---------- elevation ---------- */
   --elev-0: none;
@@ -404,7 +412,7 @@
   transition: color var(--dur-short) var(--ease-standard);
 }
 .cs-nav-item .cs-nav-ind {
-  width: var(--rail-tile); height: var(--rail-tile); border-radius: var(--shape-r); display: grid; place-items: center;
+  width: var(--rail-tile); height: var(--rail-tile); border-radius: var(--shape-squircle); display: grid; place-items: center;
   transition: background var(--dur-medium) var(--ease-standard), transform var(--dur-medium) var(--ease-spring);
 }
 /* `#app svg.lucide` sets 18px for every icon in the app and outranks a plain
@@ -528,7 +536,7 @@
 /* the corner discs are decoration: neutral so they never tint the card peach */
 .cs-bn-art i { background: color-mix(in srgb, var(--md-on-surface) 4%, transparent); }
 .cs-bn-icon {
-  width: 64px; height: 64px; border-radius: var(--shape-r); flex: none; display: grid; place-items: center;
+  width: 64px; height: 64px; border-radius: var(--shape-squircle); flex: none; display: grid; place-items: center;
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 .cs-bn-icon svg { width: 26px; height: 26px; }
@@ -718,7 +726,7 @@
 }
 .synth-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .synth-card-icon {
-  width: 32px; height: 32px; border-radius: var(--shape-r); flex: none;
+  width: 32px; height: 32px; border-radius: var(--shape-squircle); flex: none;
   display: grid; place-items: center;
   background: var(--md-surface-container-high); color: var(--md-primary);
 }
@@ -1271,7 +1279,7 @@
 .set-block { margin-bottom: 24px; }
 .set-block-head { display: flex; align-items: center; gap: 12px; padding: 0 4px 12px; }
 .set-block-head .set-block-icon {
-  width: 40px; height: 40px; border-radius: var(--shape-r); display: grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border-radius: var(--shape-squircle); display: grid; place-items: center; flex: none;
   background: var(--md-surface-container-high); color: var(--md-primary);
 }
 .set-block-head .set-block-icon svg { width: 20px; height: 20px; }
@@ -1316,7 +1324,7 @@
 .set-mode.on { background: color-mix(in srgb, var(--md-sel-row) 55%, transparent); }
 .set-mode:disabled { opacity: 0.5; }
 .set-mode-icon {
-  width: 40px; height: 40px; border-radius: var(--shape-r); display: grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border-radius: var(--shape-squircle); display: grid; place-items: center; flex: none;
   background: var(--md-surface-container-high); color: var(--md-on-surface-variant);
 }
 .set-mode-icon svg { width: 20px; height: 20px; }
@@ -1657,7 +1665,7 @@
 .about-card-head { display: flex; align-items: center; gap: 12px; }
 .about-card-head b { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0.15px; }
 .about-card-icon {
-  width: 36px; height: 36px; flex: none; border-radius: var(--shape-r);
+  width: 36px; height: 36px; flex: none; border-radius: var(--shape-squircle);
   display: grid; place-items: center;
   background: var(--md-surface-container); color: var(--md-on-surface-variant);
 }
