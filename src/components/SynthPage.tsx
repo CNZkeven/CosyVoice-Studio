@@ -9,6 +9,7 @@ import { CHIP_GROUPS, INSTRUCT_CHIPS, TAG_INSERTS } from '../types';
 import type { TonePreset, TonePresetParams } from '../types';
 import { HelpTip } from './HelpTip';
 import { Dropdown } from './Dropdown';
+import { Collapse } from './Collapse';
 import { Switch } from './StreamPage';
 
 const BARS = 48;
@@ -69,6 +70,9 @@ export function SynthPage() {
   // selectionStart 就归零，于是标记永远落在文字末尾
   const caretRef = useRef(-1);
   const [advOpen, setAdvOpen] = useState(false);
+  // the parameter pane folds like the service-page cards; remembered per install
+  const [paramsFold, setParamsFold] = useState(() => localStorage.getItem('cosy-params-fold') === '1');
+  useEffect(() => { localStorage.setItem('cosy-params-fold', paramsFold ? '1' : '0'); }, [paramsFold]);
   const [stuck, setStuck] = useState(false);
   const [naming, setNaming] = useState(false);
   const [presetName, setPresetName] = useState('');
@@ -357,9 +361,18 @@ export function SynthPage() {
             >
               <RotateCcw size={16} />恢复默认
             </button>
+            <button
+              className={`fold-btn ${paramsFold ? '' : 'open'}`}
+              aria-label={paramsFold ? '展开合成参数' : '折叠合成参数'}
+              aria-expanded={!paramsFold}
+              onClick={() => setParamsFold(!paramsFold)}
+            >
+              <ChevronDown size={18} />
+            </button>
           </div>
 
-          <div className="synth-params">
+          <Collapse open={!paramsFold}>
+            <div className="synth-params">
             <ParamRow label="语速" value={`${p.speed.toFixed(2)}×`} hint="波形级变速，1.00 为原速">
               <div className="synth-speed">
                 <button className="synth-step" onClick={() => nudgeSpeed(-0.05)} aria-label="语速调慢" disabled={p.speed <= 0.5}>
@@ -483,6 +496,7 @@ export function SynthPage() {
               全局默认在「合成服务」
             </button>
           </div>
+          </Collapse>
         </section>
         </div>
 

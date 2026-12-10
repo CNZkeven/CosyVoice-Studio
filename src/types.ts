@@ -120,6 +120,9 @@ export interface WindowStudio {
     readAudio(id: string): Promise<Uint8Array | null>;
     deleteAudio(id: string): Promise<{ ok: boolean }>;
     clearAudio(): Promise<{ ok: boolean }>;
+    saveWallpaper(data: Uint8Array, ext: string): Promise<{ ok: boolean; ext?: string }>;
+    readWallpaper(): Promise<{ bytes: Uint8Array; ext: string } | null>;
+    clearWallpaper(): Promise<{ ok: boolean }>;
     exportBatch(items: { name: string; data: Uint8Array }[]): Promise<{
       ok: number;
       failed: number;

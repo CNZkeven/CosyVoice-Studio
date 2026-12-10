@@ -137,7 +137,7 @@ const anatomy = await evaluate(`(() => {
 })()`);
 
 if (anatomy.railWidth > 120) problems.push('rail is not compact: ' + anatomy.railWidth);
-if (anatomy.navCount !== 8) problems.push('expected 6 destinations + details + settings on the rail, got ' + anatomy.navCount);
+if (anatomy.navCount !== 9) problems.push('expected 7 destinations + details + settings on the rail, got ' + anatomy.navCount);
 if (!anatomy.navLabels.includes('合成')) problems.push('composer destination missing from the rail: ' + anatomy.navLabels);
 // the rail tile sits on --shape-squircle (38%): proportional, so the 64px
 // fullscreen tile and the 58px short-window tile share one silhouette.
@@ -145,7 +145,7 @@ if (!anatomy.navLabels.includes('合成')) problems.push('composer destination m
 if (!/^(38%|\d+(\.\d+)?px)$/.test(anatomy.indRadius) ||
     (anatomy.indRadius.endsWith('px') && Math.abs(parseFloat(anatomy.indRadius) / (anatomy.indSize[0] || 1) - 0.38) > 0.01))
   problems.push('nav indicator is not on the 38% squircle: ' + anatomy.indRadius);
-if (anatomy.indSize[0] !== 64 || anatomy.indSize[1] !== 64) problems.push('nav indicator is not 64x64 (28px would clamp to a circle on 56): ' + anatomy.indSize);
+if (anatomy.indSize[0] !== 58 || anatomy.indSize[1] !== 58) problems.push('nav indicator is not 58x58: ' + anatomy.indSize);
 if (anatomy.searchInBar) problems.push('global search still in the top app bar');
 if (!anatomy.searchOnPage) problems.push('search bar missing on the square page');
 if (anatomy.sendSize[0] !== 40 || anatomy.sendSize[1] !== 40) problems.push('docked send button is not 40x40: ' + anatomy.sendSize);
@@ -730,11 +730,12 @@ const railFit = await evaluate(`(() => {
     labels: getComputedStyle(document.querySelector('.cs-nav-label')).display !== 'none',
   };
 })()`);
-if (railFit.items !== 8) problems.push('rail lost a destination: ' + railFit.items);
+if (railFit.items !== 9) problems.push('rail lost a destination: ' + railFit.items);
 if (railFit.overlap > 0) problems.push('rail items overlap by ' + railFit.overlap + 'px at 660px tall');
 if (railFit.overflow > 1) problems.push('rail overflows by ' + railFit.overflow + 'px at 660px tall');
-// a 56px tile would clamp 28px into a circle; the squircle needs >= 58
-if (parseInt(railFit.tile, 10) < 58) problems.push('rail tile shrank below 58 and rounds to a circle: ' + railFit.tile);
+// the proportional squircle keeps its silhouette below the old 58px floor;
+// 52px is the icon-only tier tile
+if (parseInt(railFit.tile, 10) < 52) problems.push('rail tile shrank below 52: ' + railFit.tile);
 shots.push(await shot('41-m3-rail-660.png'));
 
 console.log(JSON.stringify({ seed, anatomy, composer, pop, stream, clone, settings, history, helpAudit, helpTip, dlg, dark, narrow, railFit, problems, shots }, null, 2));

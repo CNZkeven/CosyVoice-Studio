@@ -6,6 +6,7 @@ import { useStudio } from '../store';
 import type { ServiceConfig } from '../api';
 import { HelpTip } from './HelpTip';
 import { Dropdown } from './Dropdown';
+import { Collapse } from './Collapse';
 
 const SAMPLE_RATE = 24000;
 
@@ -84,7 +85,9 @@ function StSec({ id, icon: Icon, title, note, extra, open, onToggle, children }:
         {extra}
         <ChevronDown size={20} className="st-sec-chevron" />
       </div>
-      {open && <div className="st-sec-body">{children}</div>}
+      <Collapse open={open}>
+        <div className="st-sec-body">{children}</div>
+      </Collapse>
     </section>
   );
 }

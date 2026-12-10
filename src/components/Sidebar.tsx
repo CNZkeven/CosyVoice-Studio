@@ -1,4 +1,4 @@
-import { Compass, AudioWaveform, Server, Mic, History, CloudDownload, Settings, Info } from 'lucide-react';
+import { Compass, AudioWaveform, Server, Mic, History, CloudDownload, Palette, Settings, Info } from 'lucide-react';
 import { useStudio } from '../store';
 
 const NAV = [
@@ -8,6 +8,7 @@ const NAV = [
   { id: 'clone', label: '克隆工作台', icon: Mic },
   { id: 'history', label: '合成历史', icon: History },
   { id: 'downloads', label: '下载管理', icon: CloudDownload },
+  { id: 'personalize', label: '个性化', icon: Palette },
 ] as const;
 
 /**

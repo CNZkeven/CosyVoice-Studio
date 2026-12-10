@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Play, Pause, Download, Trash2, Repeat, History, X, FolderDown, FileText,
-  CheckSquare, Square, ListChecks,
+  CheckSquare, Square, ListChecks, ChevronDown,
 } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { fmtDur, ago, clock, dayBucket, type DayBucket } from '../historyFormat';
 import type { HistoryItem } from '../types';
 import { HelpTip } from './HelpTip';
+import { Collapse } from './Collapse';
 import { Dropdown } from './Dropdown';
 
 const GROUP_ORDER: DayBucket[] = ['今天', '昨天', '更早'];
@@ -50,6 +51,19 @@ export function HistoryPage() {
   const [range, setRange] = useState<RangeKey>('all');
   const [expFilter, setExpFilter] = useState<ExpKey>('all');
   const [exporting, setExporting] = useState(false);
+  // day buckets fold like the service-page panes; the set is remembered locally
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('cosy-hist-folded') || '[]')); }
+    catch { return new Set(); }
+  });
+  const toggleFold = (key: string) => {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      localStorage.setItem('cosy-hist-folded', JSON.stringify([...next]));
+      return next;
+    });
+  };
   const [note, setNote] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -377,11 +391,24 @@ export function HistoryPage() {
 
       {groups.map((g) => (
         <section className="hist-group" key={g.key}>
-          <div className="hist-group-head">
+          <div
+            className="hist-group-head"
+            role="button"
+            aria-expanded={!folded.has(g.key)}
+            onClick={() => toggleFold(g.key)}
+          >
             <b>{g.key}</b>
             <span>{g.items.length} 条</span>
+            <button
+              className={`fold-btn ${folded.has(g.key) ? '' : 'open'}`}
+              aria-label={folded.has(g.key) ? `展开 ${g.key}` : `折叠 ${g.key}`}
+              onClick={(e) => { e.stopPropagation(); toggleFold(g.key); }}
+            >
+              <ChevronDown size={16} />
+            </button>
           </div>
-          <div className="hist-list">
+          <Collapse open={!folded.has(g.key)}>
+            <div className="hist-list">
             {g.items.map((h) => {
               const active = histId === h.id;
               const playing = active && histPlaying;
@@ -439,7 +466,8 @@ export function HistoryPage() {
                 </div>
               );
             })}
-          </div>
+            </div>
+          </Collapse>
         </section>
       ))}
 
