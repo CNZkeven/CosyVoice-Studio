@@ -75,7 +75,7 @@ export function TitleBar() {
             className={`cs-model-pill ${modelSwitching ? 'switching' : ''}`}
             onClick={() => { useStudio.setState({ modelError: null }); setMenuOpen(!menuOpen); }}
             aria-haspopup="listbox" aria-expanded={menuOpen}
-            title="切换推理模型"
+            title={engine.startsWith('ov') ? 'OV 引擎使用固定权重，模型不可切换' : '切换推理模型'}
           >
             {modelSwitching
               ? <><Loader2 size={16} className="spin" />切换中…</>
@@ -83,30 +83,42 @@ export function TitleBar() {
           </button>
           {menuOpen && (
             <div className="cs-model-menu" role="listbox" aria-label="模型选择">
-              {health && !health.loaded && (
-                <div className="cs-model-hint" style={{ color: 'var(--md-primary)', borderTop: 0, paddingTop: 0 }}>
-                  模型未加载：选择下方模型即自动加载
+              {engine.startsWith('ov') ? (
+                <div className="cs-model-hint" style={{ borderTop: 0, paddingTop: 0 }}>
+                  OV 引擎使用固定的转换权重（CPU / 核显 / NPU），不支持切换 LLM 模型。要更换模型请先在设置页切回 PyTorch 引擎。
                 </div>
+              ) : models.length === 0 ? (
+                <div className="cs-model-hint" style={{ borderTop: 0, paddingTop: 0 }}>
+                  未检测到可切换的模型权重：请确认 pretrained_models 目录下有 llm*.pt 文件。
+                </div>
+              ) : (
+                <>
+                  {health && !health.loaded && (
+                    <div className="cs-model-hint" style={{ color: 'var(--md-primary)', borderTop: 0, paddingTop: 0 }}>
+                      模型未加载：选择下方模型即自动加载
+                    </div>
+                  )}
+                  {models.map((m) => (
+                    <button
+                      key={m.id} role="option" aria-selected={m.id === health?.model}
+                      className={`cs-model-item ${m.id === health?.model ? 'active' : ''} ${m.size_gb === 0 ? 'missing' : ''}`}
+                      disabled={modelSwitching || m.size_gb === 0}
+                      onClick={() => { setMenuOpen(false); void switchModel(m.id); }}
+                    >
+                      <span className="cs-model-item-name">
+                        {m.label}
+                        <em className={m.size_gb > 0 ? '' : 'miss'}>{m.size_gb > 0 ? `${m.size_gb.toFixed(2)} GB` : '未安装'}</em>
+                      </span>
+                      {m.id === health?.model && <Check size={18} />}
+                    </button>
+                  ))}
+                  {modelError && <div className="cs-model-error">{modelError}</div>}
+                  <div className="cs-model-hint">
+                    <Download size={14} />
+                    <span>量化版等自定义权重：放入 {MODEL_DIR}</span>
+                  </div>
+                </>
               )}
-              {models.map((m) => (
-                <button
-                  key={m.id} role="option" aria-selected={m.id === health?.model}
-                  className={`cs-model-item ${m.id === health?.model ? 'active' : ''} ${m.size_gb === 0 ? 'missing' : ''}`}
-                  disabled={modelSwitching || m.size_gb === 0}
-                  onClick={() => { setMenuOpen(false); void switchModel(m.id); }}
-                >
-                  <span className="cs-model-item-name">
-                    {m.label}
-                    <em className={m.size_gb > 0 ? '' : 'miss'}>{m.size_gb > 0 ? `${m.size_gb.toFixed(2)} GB` : '未安装'}</em>
-                  </span>
-                  {m.id === health?.model && <Check size={18} />}
-                </button>
-              ))}
-              {modelError && <div className="cs-model-error">{modelError}</div>}
-              <div className="cs-model-hint">
-                <Download size={14} />
-                <span>量化版等自定义权重：放入 {MODEL_DIR}</span>
-              </div>
             </div>
           )}
         </div>

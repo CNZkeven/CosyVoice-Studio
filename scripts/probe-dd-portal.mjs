@@ -88,8 +88,8 @@ const openResult = await evaluate(`(async () => {
 await sleep(500);
 
 const popState = await evaluate(`(() => {
-  // the popup is portaled to <body>; find it and measure visibility
-  const pops = [...document.querySelectorAll('body > .cs-dd-pop')];
+  // the popup is portaled into the #app root; find it and measure visibility
+  const pops = [...document.querySelectorAll('#app > .cs-dd-pop')];
   if (pops.length === 0) return { found: false };
   const pop = pops[pops.length - 1];
   const r = pop.getBoundingClientRect();

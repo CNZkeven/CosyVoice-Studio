@@ -1183,6 +1183,7 @@
 .st-sec.collapsed .st-sec-chevron { transform: rotate(-90deg); }
 .st-sec.collapsed .st-sec-body { display: none; }
 .st-sec-body { min-width: 0; padding-top: 16px; }
+.st-model-fixed { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); }
 
 /* ---------- shared collapse animation ---------- */
 /* grid-rows 0fr→1fr: a true height transition without measuring. Content stays

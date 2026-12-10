@@ -82,6 +82,11 @@ const VOICES = [
 const seed = await evaluate(`(() => {
   const st = window.__cosy.getState();
   localStorage.setItem('cosy-studio-theme', 'light');
+  // probes may have left a session behind — the smoke run simulates a fresh
+  // install: drop the file AND the fields the store already hydrated from it
+  // (boot ran before this seed, so the leftover chips are live state)
+  localStorage.removeItem('cosy-session');
+  window.__cosy.setState({ chips: [], customInstruct: '', text: '' });
   window.__cosy.setState({
     voices: ${JSON.stringify(VOICES)},
     currentVoiceId: 'v1',
@@ -274,7 +279,9 @@ await evaluate(`(() => {
   return true;
 })()`, true);
 await sleep(200);
-const ddDialects = await evaluate(`JSON.parse(JSON.stringify([...document.querySelectorAll('.synth-chip-row .cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent))).length`);
+// the popup is portaled to the #app root (fixed coordinates), so options are
+// queried globally — only one dropdown popup is open at a time
+const ddDialects = await evaluate(`JSON.parse(JSON.stringify([...document.querySelectorAll('.cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent))).length`);
 await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`, true);
 await sleep(120);
 if (ddDialects < 18) problems.push('dialect dropdown list is incomplete: ' + ddDialects);
@@ -295,7 +302,7 @@ await sleep(400);
 const presetLabel = await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn .cs-dd-label')?.textContent.trim() || ''`);
 await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn')?.click(); true`, true);
 await sleep(200);
-const ddOpts = await evaluate(`[...document.querySelectorAll('.synth-preset-edit .cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent.trim())`);
+const ddOpts = await evaluate(`[...document.querySelectorAll('.cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent.trim())`);
 await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`, true);
 await sleep(120);
 const presetA = await evaluate(`(() => {
@@ -324,7 +331,7 @@ await sleep(300);
 const presetBLabel = await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn .cs-dd-label')?.textContent.trim() || 'missing'`);
 await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn')?.click(); true`, true);
 await sleep(200);
-const presetBFirst = await evaluate(`[...document.querySelectorAll('.synth-preset-edit .cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent.trim())[0] || ''`);
+const presetBFirst = await evaluate(`[...document.querySelectorAll('.cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent.trim())[0] || ''`);
 await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`, true);
 await sleep(120);
 if (presetBLabel !== '不套用预设') problems.push('edited tone still claims to be a preset: ' + presetBLabel);

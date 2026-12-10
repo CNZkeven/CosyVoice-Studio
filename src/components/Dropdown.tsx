@@ -10,12 +10,19 @@ export type DropdownOpt = { value: string; label: string };
  * text itself was hit, not the chevron), and the popup is drawn with the
  * app's surfaces instead of the OS menu, which clashed with the theme.
  *
- * The popup is portaled to <body> with fixed coordinates. It used to be an
- * absolutely-positioned child of the trigger, and every pane that folds with
- * the grid-rows collapse clips its content (overflow: hidden is what makes
- * the 0fr→1fr animation work) — a dropdown at the bottom of such a pane
- * opened a popup that was clipped away entirely, looking "empty".
+ * The popup is portaled out of the trigger with fixed coordinates. It used
+ * to be an absolutely-positioned child of the trigger, and every pane that
+ * folds with the grid-rows collapse clips its content (overflow: hidden is
+ * what makes the 0fr→1fr animation work) — a dropdown at the bottom of such
+ * a pane opened a popup that was clipped away entirely, looking "empty".
+ *
+ * The portal target is the #app root, NOT body: the design tokens
+ * (--md-surface-container, --state-hover, ...) live on #app[data-theme] and
+ * the button reset is `:where(#app button)` — a body-level popup would lose
+ * both and render as unstyled white boxes.
  */
+const portalHost = (): HTMLElement => document.getElementById('app') ?? document.body;
+
 export function Dropdown({ value, options, onChange, ariaLabel, disabled }: {
   value: string;
   options: DropdownOpt[];
@@ -120,7 +127,7 @@ export function Dropdown({ value, options, onChange, ariaLabel, disabled }: {
             </button>
           ))}
         </div>,
-        document.body,
+        portalHost(),
       )}
     </div>
   );

@@ -101,7 +101,7 @@ export function StreamPage() {
     lastMetrics,
     serviceConfig, setServiceConfig, localApiKey, setLocalApiKey,
     voices, currentVoiceId,
-    models, health, modelSwitching, switchModel, serverOnline,
+    models, health, modelSwitching, switchModel, serverOnline, engine,
   } = useStudio();
 
   const [showKey, setShowKey] = useState(false);
@@ -305,16 +305,22 @@ export function StreamPage() {
     <>
       <Field label="模型名称" hint="全局 LLM 权重">
         <div className="st-row">
-          <Dropdown
-            value={health?.model || ''}
-            ariaLabel="模型名称"
-            disabled={modelSwitching}
-            options={models.filter((m) => m.size_gb > 0).map((m) => ({
-              value: m.id, label: `${m.label}（${m.size_gb} GB）`,
-            }))}
-            onChange={(v) => void switchModel(v)}
-          />
-          {modelSwitching && <Loader2 size={18} className="spin" />}
+          {engine.startsWith('ov') ? (
+            <span className="st-model-fixed">OV 引擎使用固定转换权重，模型不可切换（切回 PyTorch 引擎后可选）</span>
+          ) : (
+            <>
+              <Dropdown
+                value={health?.model || ''}
+                ariaLabel="模型名称"
+                disabled={modelSwitching}
+                options={models.filter((m) => m.size_gb > 0).map((m) => ({
+                  value: m.id, label: `${m.label}（${m.size_gb} GB）`,
+                }))}
+                onChange={(v) => void switchModel(v)}
+              />
+              {modelSwitching && <Loader2 size={18} className="spin" />}
+            </>
+          )}
         </div>
       </Field>
       <Field label="默认音色" hint="客户端未指定 voice_id 时使用">
