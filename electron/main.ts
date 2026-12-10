@@ -1026,6 +1026,29 @@ ipcMain.handle('models:status', () => {
   return { found: !!dir, dir };
 });
 
+// Removing the weights frees 5+ GB, but only the copy the app itself
+// downloaded lives under %LOCALAPPDATA%\CosyVoiceStudio — a checkout or a
+// resources-bundled copy must not be deleted from here.
+ipcMain.handle('models:uninstall', () => {
+  const dir = findModelOnDisk();
+  if (!dir) return { ok: false, message: '模型尚未安装' };
+  const localModels = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models');
+  const rel = path.relative(localModels, dir);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return { ok: false, message: '该模型不在应用数据目录内（内置或外部目录），请手动删除以释放空间' };
+  }
+  stopServer();
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { ok: true, message: '模型文件已卸载，重启应用生效' };
+});
+
+ipcMain.handle('dl:uninstall-ov', () => {
+  const dir = ovDest();
+  if (!fs.existsSync(path.join(dir, 'openvino_model.xml'))) return { ok: false, message: 'OpenVINO 模型未下载' };
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { ok: true, message: 'OpenVINO 模型已卸载' };
+});
+
 // ---- ModelScope downloader -------------------------------------------------
 // Models are no longer shipped in the installer (9 GB). They are pulled from
 // ModelScope on first run; the same code path also fetches the optional GPU

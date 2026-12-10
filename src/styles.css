@@ -1406,6 +1406,39 @@
 .hist-select select { appearance: none; -webkit-appearance: none; font-size: 14px; line-height: 20px; color: var(--md-on-surface); max-width: 180px; cursor: pointer; }
 .hist-select select option { background: var(--md-surface-container-lowest); color: var(--md-on-surface); }
 
+/* custom dropdown (history filters): the native popup ignored the theme and
+   only opened when the label text was hit, never the chevron. */
+.cs-dd { position: relative; display: inline-flex; }
+.cs-dd-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 14px;
+  border-radius: var(--shape-r); background: var(--md-surface-container-high);
+  font-size: 14px; line-height: 20px; color: var(--md-on-surface);
+  transition: background var(--dur-short) var(--ease-standard);
+}
+.cs-dd-btn:hover, .cs-dd-btn.open { background: var(--md-surface-container-highest); }
+.cs-dd-label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-dd-chev { flex: none; color: var(--md-on-surface-variant); transition: transform var(--dur-short) var(--ease-standard); }
+.cs-dd-btn.open .cs-dd-chev { transform: rotate(180deg); }
+.cs-dd-pop {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 70;
+  min-width: 200px; max-width: 264px; max-height: 352px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px;
+  background: var(--md-surface-container); border-radius: var(--shape-r);
+  box-shadow: var(--elev-2);
+  animation: menu-in var(--dur-short) var(--ease-decelerate);
+}
+.cs-dd-pop.right { left: auto; right: 0; }
+.cs-dd-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 40px; padding: 6px 12px; border-radius: var(--shape-r);
+  font-size: 14px; line-height: 20px; color: var(--md-on-surface); text-align: left;
+  transition: background var(--dur-short) var(--ease-standard);
+}
+.cs-dd-opt:hover { background: var(--state-hover); }
+.cs-dd-opt.sel { color: var(--md-primary); font-weight: 600; }
+.cs-dd-opt.sel:hover { background: var(--state-hover); }
+.cs-dd-opt-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .hist-export-wrap { position: relative; }
 .hist-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 240px; display: flex; flex-direction: column; gap: 2px; }
 .hist-menu button {
@@ -1419,7 +1452,22 @@
   margin: 0 0 16px; padding: 12px 16px; border-radius: var(--shape-r); font-size: 14px; line-height: 20px;
   color: var(--md-on-surface); background: var(--md-surface-container-high); display: inline-flex; align-items: center; gap: 8px;
 }
+.hist-note .cs-iconbtn { width: 28px; height: 28px; flex: none; }
+.hist-note .cs-iconbtn svg { width: 14px; height: 14px; }
 .hist-sub-filter { color: var(--md-primary); font-weight: 600; }
+
+/* multi-select mode (batch export of a hand-picked subset) */
+.hist-selbar {
+  display: inline-flex; align-items: center; gap: 12px; margin: 0 0 16px;
+  padding: 10px 16px; border-radius: var(--shape-r);
+  background: var(--md-surface-container-high); font-size: 14px; line-height: 20px;
+}
+.hist-selbar span { color: var(--md-on-surface-variant); }
+.hist-selbar .cs-text { height: 30px; font-size: 13px; }
+.hist-check { flex: none; display: inline-flex; align-items: center; color: var(--md-on-surface-variant); }
+.hist-check:hover { color: var(--md-on-surface); }
+.hist-check[aria-checked="true"] { color: var(--md-primary); }
+.hist-export.sel-on { background: var(--state-hover); }
 .hist-confirm {
   display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 16px; border-radius: var(--shape-r);
   background: var(--md-error-container); color: var(--md-on-error-container); font-size: 14px; line-height: 20px;

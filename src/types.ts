@@ -113,6 +113,7 @@ export interface WindowStudio {
   models: {
     install(archivePath: string): Promise<{ ok: boolean; message: string; dir?: string }>;
     status(): Promise<{ found: boolean; dir: string }>;
+    uninstall(): Promise<{ ok: boolean; message: string }>;
   };
   media: {
     saveAudio(id: string, data: Uint8Array): Promise<{ ok: boolean }>;
@@ -141,6 +142,7 @@ export interface WindowStudio {
       ovDir?: string;
     }>;
     onProgress(cb: (p: DlProgress) => void): void;
+    uninstallOv(): Promise<{ ok: boolean; message: string }>;
   };
   gpu(): Promise<{
     name: string; cuda: boolean; vramMb: number;

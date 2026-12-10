@@ -218,9 +218,50 @@ export function DownloadsPage() {
     showDialog({
       tone: 'ok', title: '下载完成',
       message: 'OpenVINO 模型（IR 权重）已就绪，可在设置页把推理引擎切换为 OpenVINO。',
-      cancelLabel: '知道了',
     });
     setBackendBusy(false);
+  };
+
+  // Removing the weights frees 5+ GB; main only deletes copies inside the app's
+  // own data dir, so a dev checkout or bundled copy is refused there.
+  const uninstallModels = async () => {
+    setModelBusy(true);
+    try {
+      showDialog({
+        tone: 'warn', title: '卸载语音模型',
+        message: `将删除 ${modelStatus?.dir || '模型目录'} 下的全部权重文件（约 5.4 GB 起）。卸载后无法合成，需要重新下载。确定卸载吗？`,
+        confirmLabel: '卸载',
+        cancelLabel: '取消',
+        onConfirm: () => { void (async () => {
+          const r = await window.studio?.models.uninstall();
+          const st = await window.studio?.models.status();
+          if (st) setModelStatus(st);
+          showDialog({
+            tone: r?.ok ? 'ok' : 'error',
+            title: r?.ok ? '已卸载' : '无法卸载',
+            message: r?.message || '未知错误',
+          });
+        })(); },
+      });
+    } finally {
+      setModelBusy(false);
+    }
+  };
+
+  const uninstallOv = async () => {
+    setBackendBusy(true);
+    try {
+      const r = await window.studio?.dl.uninstallOv();
+      const s = await window.studio?.dl.status();
+      if (s) setOvStatus({ installed: !!s.ovInstalled, dir: s.ovDir });
+      showDialog({
+        tone: r?.ok ? 'ok' : 'error',
+        title: r?.ok ? '已卸载' : '无法卸载',
+        message: r?.message || '未知错误',
+      });
+    } finally {
+      setBackendBusy(false);
+    }
   };
 
   // auto-refresh backend status when a dl job lands (extract reconnects it)
@@ -392,7 +433,7 @@ export function DownloadsPage() {
           <span className="set-block-icon"><Package size={20} /></span>
           <div>
             <b>模型文件</b>
-            <span>{modelStatus ? (modelStatus.found ? `已就绪 · ${modelStatus.dir}` : '未找到，可从 ModelScope 在线下载，或导入离线模型包') : '检测中…'}</span>
+            <span>{modelStatus === null ? '检测中…' : '语音权重与 OpenVINO 模型的状态在下方逐项显示'}</span>
           </div>
           {modelBusy && <Loader2 size={18} className="spin" style={{ marginLeft: 'auto' }} />}
         </div>
@@ -406,7 +447,12 @@ export function DownloadsPage() {
             </div>
             <div className="set-row-ctl">
               {modelStatus?.found ? (
-                <span className="st-env-badge ok">已安装</span>
+                <>
+                  <span className="st-env-badge ok">已安装</span>
+                  <button className="cs-ghost sm" disabled={modelBusy} onClick={() => void uninstallModels()}>
+                    卸载模型
+                  </button>
+                </>
               ) : (
                 <>
                   <button
@@ -431,7 +477,12 @@ export function DownloadsPage() {
             </div>
             <div className="set-row-ctl">
               {ovStatus?.installed ? (
-                <span className="st-env-badge ok">已安装</span>
+                <>
+                  <span className="st-env-badge ok">已安装</span>
+                  <button className="cs-ghost sm" disabled={backendBusy} onClick={() => void uninstallOv()}>
+                    卸载
+                  </button>
+                </>
               ) : ovStatus ? (
                 <button className="cs-tonal sm" disabled={backendBusy} onClick={() => void downloadOv()}>
                   <CloudDownload size={18} />在线下载

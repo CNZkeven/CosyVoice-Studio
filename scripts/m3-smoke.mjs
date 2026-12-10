@@ -587,7 +587,7 @@ await sleep(700);
 const history = await evaluate(`(() => ({
   rows: document.querySelectorAll('.hist-row').length,
   groups: [...document.querySelectorAll('.hist-group-head b')].map((b) => b.textContent),
-  selects: [...document.querySelectorAll('.hist-select select')].map((s) => s.getAttribute('aria-label')),
+  selects: [...document.querySelectorAll('.cs-dd-btn')].map((s) => s.getAttribute('aria-label')),
   exported: document.querySelectorAll('.hist-exported').length,
 }))()`);
 if (history.rows !== 2) problems.push('history rows missing: ' + history.rows);

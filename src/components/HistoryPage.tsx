@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Play, Pause, Download, Trash2, Repeat, History, X, FolderDown, FileText } from 'lucide-react';
+import {
+  Search, Play, Pause, Download, Trash2, Repeat, History, X, FolderDown, FileText,
+  CheckSquare, Square, ListChecks,
+} from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { fmtDur, ago, clock, dayBucket, type DayBucket } from '../historyFormat';
 import type { HistoryItem } from '../types';
 import { HelpTip } from './HelpTip';
+import { Dropdown } from './Dropdown';
 
 const GROUP_ORDER: DayBucket[] = ['今天', '昨天', '更早'];
 
@@ -49,6 +53,23 @@ export function HistoryPage() {
   const [note, setNote] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // ---- multi-select mode -----------------------------------------------------
+  // Batch export used to be all-or-nothing for the current filter. Selection
+  // mode lets the user check individual rows (e.g. one day, one voice after
+  // filtering) and export just those.
+  const [selMode, setSelMode] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const toggleSel = (id: string) => {
+    setSel((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const exitSelMode = () => { setSelMode(false); setSel(new Set()); };
+  const exportIds = (): string[] =>
+    selMode && sel.size > 0 ? [...sel] : filtered.map((h) => h.id);
 
   // Close the transcript menu on any click outside it (or on Escape).
   useEffect(() => {
@@ -134,7 +155,10 @@ export function HistoryPage() {
   // JSON for scripts that want the full record.
   const exportText = async (kind: 'csv' | 'json') => {
     setMenuOpen(false);
-    if (filtered.length === 0) return;
+    const list = selMode && sel.size > 0
+      ? history.filter((h) => sel.has(h.id))
+      : filtered;
+    if (list.length === 0) return;
     const pad = (n: number) => String(n).padStart(2, '0');
     const d = new Date();
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
@@ -151,7 +175,7 @@ export function HistoryPage() {
       const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
       const rows = [
         ['时间', '音色', '文本', '指令', '时长(秒)', '音频文件', 'ID'].join(','),
-        ...filtered.map((h) => [
+        ...list.map((h) => [
           cell(iso(h.createdAt)),
           cell(h.voiceName),
           cell(h.text),
@@ -167,8 +191,8 @@ export function HistoryPage() {
       name = `cosyvoice_history_${stamp}.json`;
       text = JSON.stringify({
         exportedAt: new Date().toISOString(),
-        count: filtered.length,
-        items: filtered.map((h) => ({
+        count: list.length,
+        items: list.map((h) => ({
           id: h.id,
           text: h.text,
           voiceId: h.voiceId,
@@ -181,8 +205,8 @@ export function HistoryPage() {
       }, null, 2);
     }
     const ok = await exportFile(name, text, kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json');
-    if (ok) markExported(filtered.map((h) => h.id));
-    setNote(ok ? `已导出 ${filtered.length} 条为 ${kind.toUpperCase()}` : '已取消导出');
+    if (ok) markExported(list.map((h) => h.id));
+    setNote(ok ? `已导出 ${list.length} 条为 ${kind.toUpperCase()}` : '已取消导出');
   };
 
   return (
@@ -209,52 +233,65 @@ export function HistoryPage() {
             {q && <button className="cs-iconbtn" aria-label="清除搜索" onClick={() => setQ('')}><X size={13} /></button>}
           </div>
 
-          <label className="hist-select">
-            <select value={voiceFilter} onChange={(e) => setVoiceFilter(e.target.value)} aria-label="按音色筛选">
-              <option value="all">全部音色（{history.length}）</option>
-              {voiceOptions.map(([id, v]) => (
-                <option key={id} value={id}>{v.name}（{v.count}）</option>
-              ))}
-            </select>
-          </label>
+          <Dropdown
+            value={voiceFilter}
+            ariaLabel="按音色筛选"
+            onChange={setVoiceFilter}
+            options={[
+              { value: 'all', label: `全部音色（${history.length}）` },
+              ...voiceOptions.map(([id, v]) => ({ value: id, label: `${v.name}（${v.count}）` })),
+            ]}
+          />
 
           {chipOptions.length > 1 && (
-            <label className="hist-select">
-              <select value={chipFilter} onChange={(e) => setChipFilter(e.target.value)} aria-label="按指令筛选">
-                <option value="all">全部指令</option>
-                {chipOptions.map(([c, n]) => (
-                  <option key={c} value={c}>{c}（{n}）</option>
-                ))}
-              </select>
-            </label>
+            <Dropdown
+              value={chipFilter}
+              ariaLabel="按指令筛选"
+              onChange={setChipFilter}
+              options={[
+                { value: 'all', label: '全部指令' },
+                ...chipOptions.map(([c, n]) => ({ value: c, label: `${c}（${n}）` })),
+              ]}
+            />
           )}
 
-          <label className="hist-select">
-            <select value={range} onChange={(e) => setRange(e.target.value as RangeKey)} aria-label="按时间筛选">
-              {(Object.keys(RANGE_LABEL) as RangeKey[]).map((k) => (
-                <option key={k} value={k}>{RANGE_LABEL[k]}</option>
-              ))}
-            </select>
-          </label>
+          <Dropdown
+            value={range}
+            ariaLabel="按时间筛选"
+            onChange={(v) => setRange(v as RangeKey)}
+            options={(Object.keys(RANGE_LABEL) as RangeKey[]).map((k) => ({ value: k, label: RANGE_LABEL[k] }))}
+          />
 
           {history.length > 0 && (
-            <label className="hist-select">
-              <select value={expFilter} onChange={(e) => setExpFilter(e.target.value as ExpKey)} aria-label="按导出状态筛选">
-                {(Object.keys(EXP_LABEL) as ExpKey[]).map((k) => (
-                  <option key={k} value={k}>
-                    {k === 'pending' ? `未导出（${history.length - exportedCount}）` : k === 'done' ? `已导出（${exportedCount}）` : EXP_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Dropdown
+              value={expFilter}
+              ariaLabel="按导出状态筛选"
+              onChange={(v) => setExpFilter(v as ExpKey)}
+              options={(Object.keys(EXP_LABEL) as ExpKey[]).map((k) => ({
+                value: k,
+                label: k === 'pending' ? `未导出（${history.length - exportedCount}）` : k === 'done' ? `已导出（${exportedCount}）` : EXP_LABEL[k],
+              }))}
+            />
           )}
 
           {history.length > 0 && (
-            <button className="cs-tonal sm hist-export" disabled={exporting || filtered.length === 0}
+            <button
+              className={`cs-ghost sm hist-export ${selMode ? 'sel-on' : ''}`}
+              onClick={() => (selMode ? exitSelMode() : setSelMode(true))}
+              aria-pressed={selMode}
+            >
+              <ListChecks size={14} />
+              {selMode ? '退出多选' : '多选'}
+            </button>
+          )}
+
+          {history.length > 0 && (
+            <button className="cs-tonal sm hist-export"
+              disabled={exporting || (selMode ? sel.size === 0 : filtered.length === 0)}
               onClick={async () => {
                 setExporting(true);
                 setNote('');
-                const r = await exportHistory(filtered.map((h) => h.id));
+                const r = await exportHistory(exportIds());
                 setExporting(false);
                 if (r.canceled) { setNote('已取消导出'); return; }
                 setNote(r.failed
@@ -262,7 +299,7 @@ export function HistoryPage() {
                   : `已导出 ${r.ok} 条 WAV`);
               }}>
               <FolderDown size={14} />
-              {exporting ? '导出中…' : `导出 ${filtered.length} 条`}
+              {exporting ? '导出中…' : `导出 ${selMode ? sel.size : filtered.length} 条`}
             </button>
           )}
 
@@ -297,7 +334,26 @@ export function HistoryPage() {
         </div>
       </div>
 
-      {note && <div className="hist-note">{note}</div>}
+      {note && (
+        <div className="hist-note">
+          <span>{note}</span>
+          <button className="cs-iconbtn" aria-label="关闭提示" onClick={() => setNote('')}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {selMode && history.length > 0 && (
+        <div className="hist-selbar">
+          <b>已选 {sel.size} 条</b>
+          <span>/ 当前筛选 {filtered.length} 条</span>
+          <button className="cs-text sm"
+            onClick={() => setSel(new Set(filtered.map((h) => h.id)))}>
+            全选筛选结果
+          </button>
+          <button className="cs-text sm" onClick={() => setSel(new Set())}>清除选择</button>
+        </div>
+      )}
 
       {histError && <div className="cs-hist-err">{histError}</div>}
 
@@ -332,6 +388,17 @@ export function HistoryPage() {
               const pct = active ? Math.round(histProgress * 100) : 0;
               return (
                 <div key={h.id} className={`hist-row ${active ? 'active' : ''}`}>
+                  {selMode && (
+                    <button
+                      className="hist-check"
+                      role="checkbox"
+                      aria-checked={sel.has(h.id)}
+                      aria-label={sel.has(h.id) ? '取消选择' : '选择此记录'}
+                      onClick={() => toggleSel(h.id)}
+                    >
+                      {sel.has(h.id) ? <CheckSquare size={18} /> : <Square size={18} />}
+                    </button>
+                  )}
                   <button className="hist-cover" style={coverTint(h.hue)} aria-label={playing ? '暂停' : '播放'}
                     onClick={() => void toggleHistoryPlay(h.id)}>
                     <CoverArt name={h.voiceName} hue={h.hue} kind={h.art} />

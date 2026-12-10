@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('studio', {
     install: (archivePath: string) =>
       ipcRenderer.invoke('models:install', archivePath) as Promise<{ ok: boolean; message: string; dir?: string }>,
     status: () => ipcRenderer.invoke('models:status') as Promise<{ found: boolean; dir: string }>,
+    uninstall: () => ipcRenderer.invoke('models:uninstall') as Promise<{ ok: boolean; message: string }>,
   },
   media: {
     saveAudio: (id: string, data: Uint8Array) =>
@@ -107,6 +108,7 @@ contextBridge.exposeInMainWorld('studio', {
     onProgress: (cb: (p: DlProgress) => void) => {
       ipcRenderer.on('dl:progress', (_e, p) => cb(p));
     },
+    uninstallOv: () => ipcRenderer.invoke('dl:uninstall-ov') as Promise<{ ok: boolean; message: string }>,
   },
   gpu: () => ipcRenderer.invoke('app:gpu') as Promise<{
     name: string; cuda: boolean; vramMb: number;
