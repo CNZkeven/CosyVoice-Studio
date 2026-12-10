@@ -1,15 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AudioWaveform, Play, Pause, Square, Download, Type, UserRound, Check, Server,
-  SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X,
+  SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X, BookmarkPlus, Trash2,
 } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
 import { CHIP_GROUPS, INSTRUCT_CHIPS, TAG_INSERTS } from '../types';
+import type { TonePreset, TonePresetParams } from '../types';
 import { HelpTip } from './HelpTip';
 import { Switch } from './StreamPage';
 
 const BARS = 48;
+
+/** What a preset has to match to count as "the one in use": the selected chips
+ *  (order-insensitive), the free-form line, and every delivery knob. Anything
+ *  the user then touches drops the match, which is why the select falls back
+ *  to 不套用 instead of pretending the preset is still applied. */
+function toneSig(chips: string[], custom: string, p: TonePresetParams): string {
+  return [
+    [...chips].sort().join(','),
+    custom.trim(),
+    p.speed, p.topK, p.flowSteps, p.maxRatio, p.minRatio, p.sentMinLen, p.textFrontend,
+  ].join('|');
+}
 
 function ParamRow({ label, value, hint, children }: {
   label: string; value: string; hint?: string; children: React.ReactNode;
@@ -47,6 +60,7 @@ export function SynthPage() {
     status, genProgress, genTotal, genDone, generate, serverOnline, lastRunSeed,
     waveBars, liveBars, playedRatio, timeLabel, paused, hasAudio,
     togglePlay, replay, downloadWav, lastMetrics, setView,
+    tonePresets, saveTonePreset, applyTonePreset, deleteTonePreset,
   } = useStudio();
 
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -55,14 +69,31 @@ export function SynthPage() {
   const caretRef = useRef(-1);
   const [advOpen, setAdvOpen] = useState(false);
   const [stuck, setStuck] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [presetName, setPresetName] = useState('');
   const generating = status === 'generating';
   const playing = status === 'playing';
-  const voice = voices.find((v) => v.id === currentVoiceId) || voices[0];
+  // 自己添加（克隆）的音色永远排在最上面：那是用户自己的声音，翻找成本最高
+  const orderedVoices = [
+    ...voices.filter((v) => v.source === 'user'),
+    ...voices.filter((v) => v.source !== 'user'),
+  ];
+  const voice = orderedVoices.find((v) => v.id === currentVoiceId) || orderedVoices[0];
   const canGenerate = serverOnline && (text.trim().length > 0 || generating);
   const pct = Math.round(genProgress * 100);
   const p = synthParams;
   const dialect = chips.find((c) => INSTRUCT_CHIPS.some((d) => d.label === c && d.group === 'd')) || '';
   const toneCount = chips.length + (customInstruct.trim() ? 1 : 0);
+
+  const { seed: _seed, ...toneParams } = p;
+  const curSig = toneSig(chips, customInstruct, toneParams);
+  const activePreset: TonePreset | undefined = tonePresets.find((t) => toneSig(t.chips, t.customInstruct, t.params) === curSig);
+
+  const commitPreset = () => {
+    if (!presetName.trim()) return;
+    const saved = saveTonePreset(presetName);
+    if (saved) { setNaming(false); setPresetName(''); }
+  };
 
   const rememberCaret = () => {
     const el = taRef.current;
@@ -175,9 +206,68 @@ export function SynthPage() {
               <span>语气</span>
               <HelpTip
                 label="语气：查看说明"
-                text="语气会作为自然语言指令交给模型，同一组内只能选一个，跨组可以叠加。方言走下拉框（模型只训练过这些方言）。「自定义指令」可以再补一句自由描述。"
+                text="语气会作为自然语言指令交给模型，同一组内只能选一个，跨组可以叠加。方言走下拉框（模型只训练过这些方言）。「自定义指令」可以再补一句自由描述。调好之后可以用「保存当前」存成命名预设，下次一键套用（预设会连同语速、推理步数等参数一起记住，随机种子除外）。"
               />
               {toneCount > 0 && <span className="synth-count">已选 {toneCount}</span>}
+            </div>
+
+            <div className="synth-chip-row synth-preset-row">
+              <span className="synth-chip-label">预设</span>
+              {naming ? (
+                <div className="synth-preset-edit">
+                  <input
+                    className="synth-input"
+                    autoFocus
+                    value={presetName}
+                    maxLength={40}
+                    placeholder="给这组语气起个名字，例如「深夜电台」"
+                    aria-label="预设名称"
+                    spellCheck={false}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitPreset();
+                      if (e.key === 'Escape') { setNaming(false); setPresetName(''); }
+                    }}
+                  />
+                  <button className="cs-tonal sm" disabled={!presetName.trim()} onClick={commitPreset}>
+                    <Check size={16} />保存
+                  </button>
+                  <button className="cs-ghost sm" onClick={() => { setNaming(false); setPresetName(''); }}>
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <div className="synth-preset-edit">
+                  <select
+                    className="synth-select"
+                    value={activePreset?.id || ''}
+                    aria-label="语气预设"
+                    onChange={(e) => { if (e.target.value) applyTonePreset(e.target.value); }}
+                  >
+                    <option value="">{tonePresets.length ? '不套用预设' : '还没有保存的预设'}</option>
+                    {tonePresets.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    className="cs-ghost sm"
+                    onClick={() => { setPresetName(activePreset?.name || ''); setNaming(true); }}
+                    title={activePreset ? '以同名覆盖保存' : '保存当前语气与参数'}
+                  >
+                    <BookmarkPlus size={16} />保存当前
+                  </button>
+                  {activePreset && (
+                    <button
+                      className="cs-iconbtn sm"
+                      aria-label={`删除预设 ${activePreset.name}`}
+                      title="删除这个预设"
+                      onClick={() => deleteTonePreset(activePreset.id)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {CHIP_GROUPS.map((g) => (
@@ -410,7 +500,7 @@ export function SynthPage() {
               </button>
             </div>
             <div className="synth-voices" role="listbox" aria-label="选择音色">
-              {voices.map((v) => {
+              {orderedVoices.map((v) => {
                 const on = v.id === currentVoiceId;
                 return (
                   <button

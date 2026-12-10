@@ -280,3 +280,18 @@ export const SYNTH_DEFAULTS: SynthParams = {
   sentMinLen: 18,
   textFrontend: true,
 };
+
+/** The knobs a tone preset remembers. `seed` stays out on purpose: a preset
+ *  is a way of speaking, not a way of reproducing one exact take. */
+export type TonePresetParams = Omit<SynthParams, 'seed'>;
+
+/** A named bundle of everything under 语气 plus the per-synthesis knobs that
+ *  shape delivery. Applying one is a single click; the voice is left alone. */
+export interface TonePreset {
+  id: string;
+  name: string;
+  chips: string[];
+  customInstruct: string;
+  params: TonePresetParams;
+  createdAt: number;
+}

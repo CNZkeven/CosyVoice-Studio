@@ -104,17 +104,6 @@ export async function postSettings(patch: { keep_mode?: KeepMode; device?: Devic
   return r.json();
 }
 
-export interface SynthLogEntry {
-  id: string;
-  ts: number;
-  source: 'local' | 'external';
-  ip: string;
-  voice: string;
-  text: string;
-  duration: number | null;
-  ok: boolean | null;
-}
-
 export interface ServiceConfig {
   tts_enabled: boolean;
   listen: 'local' | 'lan';
@@ -134,12 +123,6 @@ export interface ServiceConfig {
 export async function getService(): Promise<ServiceConfig> {
   const r = await fetch(`${base}/api/service`);
   if (!r.ok) throw new Error('service failed');
-  return r.json();
-}
-
-export async function getSynthLog(): Promise<SynthLogEntry[]> {
-  const r = await fetch(`${base}/api/synth-log`);
-  if (!r.ok) throw new Error('synth-log failed');
   return r.json();
 }
 

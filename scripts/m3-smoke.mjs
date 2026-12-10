@@ -223,6 +223,8 @@ const composer = await evaluate(`(() => {
     chips: document.querySelectorAll('.synth-chips .chip').length,
     tags: document.querySelectorAll('.synth-tag').length,
     voices: document.querySelectorAll('.synth-voice').length,
+    firstVoice: document.querySelector('.synth-voice b')?.textContent?.trim() || '',
+    presetRow: !!document.querySelector('.synth-preset-row'),
     dialects: document.querySelectorAll('.synth-select option').length,
     custom: !!document.querySelector('.synth-input[aria-label="自定义指令"]'),
     params: !!document.querySelector('.synth-disclose'),
@@ -248,6 +250,9 @@ else {
   if (composer.flag !== '跟随服务默认') problems.push('parameter panel does not show its default state: ' + composer.flag);
   if (composer.tags < 5) problems.push('insert tags missing on the composer page: ' + composer.tags);
   if (composer.voices < 5) problems.push('voice list missing on the composer page: ' + composer.voices);
+  // own clones are the most expensive to find again, so they pin to the top
+  if (composer.firstVoice !== '我的主播腔') problems.push('user voice is not first in the composer list: ' + composer.firstVoice);
+  if (!composer.presetRow) problems.push('语气 preset row missing');
   if (composer.railActive !== '合成') problems.push('rail does not mark the composer as active: ' + composer.railActive);
   if (composer.fab) problems.push('docked FAB duplicates the composer primary action on its own page');
   if (composer.headPos !== 'sticky') problems.push('composer primary action is not pinned: ' + composer.headPos);
@@ -255,6 +260,91 @@ else {
   if (composer.tailAction) problems.push('composer still needs a scroll to reach its primary action');
 }
 shots.push(await shot('31-m3-composer.png'));
+
+// 语气预设: save the current tone, make sure it survives a restart, and that
+// touching a knob drops the match instead of pretending it is still applied.
+await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  st.toggleChip('开心', 'e');
+  st.setCustomInstruct('像哄小孩一样温柔一点');
+  st.setSynthParams({ speed: 1.25 });
+  st.saveTonePreset('深夜电台');
+  return true;
+})()`, true);
+await sleep(400);
+const presetA = await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  return {
+    count: st.tonePresets.length,
+    name: st.tonePresets[0]?.name || '',
+    speed: st.tonePresets[0]?.params?.speed ?? -1,
+    hasSeed: st.tonePresets[0] ? 'seed' in st.tonePresets[0].params : true,
+    opts: [...document.querySelectorAll('.synth-preset-edit .synth-select option')].map((o) => o.textContent.trim()),
+    active: document.querySelector('.synth-preset-edit .synth-select')?.value || '',
+    stored: JSON.parse(localStorage.getItem('cosy-tone-presets') || '[]').length,
+  };
+})()`);
+if (presetA.count !== 1) problems.push('tone preset was not saved: ' + JSON.stringify(presetA));
+if (presetA.name !== '深夜电台') problems.push('tone preset lost its name: ' + presetA.name);
+if (!presetA.opts.includes('深夜电台')) problems.push('saved preset is not offered in the select: ' + presetA.opts);
+if (!presetA.active) problems.push('a freshly saved preset should read as the one in use: ' + presetA.active);
+if (presetA.stored !== 1) problems.push('tone preset did not reach localStorage: ' + presetA.stored);
+// a preset is a way of speaking, not a way of reproducing one take
+if (presetA.hasSeed) problems.push('tone preset should not freeze the random seed');
+
+// edit a knob -> the select must fall back to 不套用
+await evaluate(`window.__cosy.getState().setSynthParams({ speed: 1.8 }); true`, true);
+await sleep(300);
+const presetB = await evaluate(`(() => {
+  const sel = document.querySelector('.synth-preset-edit .synth-select');
+  return { active: sel ? sel.value : 'missing', first: sel ? sel.options[0].textContent.trim() : '' };
+})()`);
+if (presetB.active !== '') problems.push('edited tone still claims to be a preset: ' + presetB.active);
+if (presetB.first !== '不套用预设') problems.push('preset select lost its fallback label: ' + presetB.first);
+
+// apply it back: chips, free-form line and speed all return
+await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  st.setSynthParams({ speed: 1.8 });
+  st.applyTonePreset(st.tonePresets[0].id);
+  return true;
+})()`, true);
+await sleep(400);
+const presetC = await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  return {
+    chips: st.chips,
+    custom: st.customInstruct,
+    speed: st.synthParams.speed,
+    active: document.querySelector('.synth-preset-edit .synth-select')?.value || '',
+    chipOn: !!document.querySelector('.synth-chips .chip.on'),
+  };
+})()`);
+if (!presetC.chips.includes('开心')) problems.push('applying a preset did not restore its chips: ' + presetC.chips);
+if (presetC.custom !== '像哄小孩一样温柔一点') problems.push('applying a preset did not restore the free-form line');
+if (presetC.speed !== 1.25) problems.push('applying a preset did not restore speed: ' + presetC.speed);
+if (!presetC.active) problems.push('applied preset is not reflected in the select');
+shots.push(await shot('31b-m3-tone-preset.png'));
+
+// tidy up so the next run starts from the same place
+await evaluate(`(() => {
+  const st = window.__cosy.getState();
+  st.tonePresets.forEach((t) => st.deleteTonePreset(t.id));
+  st.setCustomInstruct('');
+  // resetSynthParams also clears the persisted override, so the next run still
+  // starts on 跟随服务默认
+  st.resetSynthParams();
+  return true;
+})()`, true);
+await sleep(200);
+const presetD = await evaluate(`(() => ({
+  count: window.__cosy.getState().tonePresets.length,
+  stored: JSON.parse(localStorage.getItem('cosy-tone-presets') || '[]').length,
+  delBtn: !!document.querySelector('.synth-preset-edit .cs-iconbtn'),
+}))()`);
+if (presetD.count !== 0 || presetD.stored !== 0) problems.push('deleting a tone preset left it behind: ' + JSON.stringify(presetD));
+if (presetD.delBtn) problems.push('delete button stays visible with no preset applied');
+
 
 // insert tags must honour the caret. Clicking used to pull focus out of the
 // text area, so every tag landed at the end of the text. Real mouse events
@@ -414,8 +504,15 @@ const stream = await evaluate(`(() => ({
   switches: document.querySelectorAll('.cs-switch').length,
   knobW: (() => { const k = document.querySelector('.cs-switch.on .cs-switch-knob'); return k ? Math.round(k.getBoundingClientRect().width) : 0; })(),
   sliders: document.querySelectorAll('input[type=range]').length,
+  // the service page writes its own h1, so the gap under it is a real risk
+  titleGap: (() => {
+    const h = document.querySelector('.st-wrap > .cs-h1');
+    const m = document.querySelector('.st-master');
+    return h && m ? Math.round(m.getBoundingClientRect().top - h.getBoundingClientRect().bottom) : -1;
+  })(),
 }))()`);
-if (stream.sections.length !== 7) problems.push('stream page should have 7 cards (the test-run card is gone): ' + stream.sections);
+if (stream.sections.length !== 6) problems.push('stream page should have 6 cards (test-run and the duplicate log are gone): ' + stream.sections);
+if (stream.sections.includes('合成记录')) problems.push('stream page still ships the log card that 合成历史 replaces: ' + stream.sections);
 if (stream.sections[0] !== '合成默认参数') problems.push('stream page should lead with the defaults card: ' + stream.sections);
 if (stream.sections.includes('本地试跑')) problems.push('stream page still ships the duplicate test-run card: ' + stream.sections);
 // the master switch must stay in the document flow: sticky left a see-through band
@@ -424,6 +521,7 @@ if (stream.masterPos === 'sticky' || stream.masterPos === 'fixed') problems.push
 if (stream.reorderToggle) problems.push('layout reorder toggle should be gone');
 if (stream.knobW !== 24) problems.push('switch handle does not grow to 24px when on: ' + stream.knobW);
 if (stream.sliders < 6) problems.push('sliders missing: ' + stream.sliders);
+if (stream.titleGap < 16) problems.push('对外合成接口 sits too close under the page title: ' + stream.titleGap + 'px');
 shots.push(await shot('33-m3-stream.png'));
 
 // clone page

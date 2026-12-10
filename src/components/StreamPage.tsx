@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Loader2, Play, Globe, KeyRound, Boxes, Gauge, Copy, RefreshCw, Wand2, ChevronDown, History, Check, Activity,
+  Loader2, Play, Globe, KeyRound, Boxes, Gauge, Copy, RefreshCw, Wand2, ChevronDown, Check, Activity,
 } from 'lucide-react';
 import { useStudio } from '../store';
-import * as api from '../api';
 import type { ServiceConfig } from '../api';
 import { HelpTip } from './HelpTip';
 
@@ -14,9 +13,9 @@ const GEN_DEFAULTS = {
   max_ratio: 20, min_ratio: 2, sent_min_len: 18, text_frontend: true,
 };
 
-type SecId = 'api' | 'auth' | 'service' | 'params' | 'examples' | 'metrics' | 'log';
+type SecId = 'api' | 'auth' | 'service' | 'params' | 'examples' | 'metrics';
 
-const ALL_IDS: SecId[] = ['params', 'api', 'auth', 'service', 'examples', 'metrics', 'log'];
+const ALL_IDS: SecId[] = ['params', 'api', 'auth', 'service', 'examples', 'metrics'];
 const MIN_COL_W = 460;   // px, below this reduce column count
 const MAX_COLS = 3;
 const CARD_GAP = 16;
@@ -100,14 +99,6 @@ export function StreamPage() {
     voices, currentVoiceId,
     models, health, modelSwitching, switchModel, serverOnline,
   } = useStudio();
-
-  const [synthLog, setSynthLog] = useState<api.SynthLogEntry[]>([]);
-  useEffect(() => {
-    const poll = () => { void api.getSynthLog().then(setSynthLog).catch(() => { /* offline */ }); };
-    poll();
-    const t = setInterval(poll, 3000);
-    return () => clearInterval(t);
-  }, []);
 
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -366,27 +357,6 @@ export function StreamPage() {
     </>
   );
 
-  const logBody = (
-    <div className="st-log">
-      {synthLog.length === 0 && <div className="empty-tip">暂无合成请求，外部调用或本机合成后显示在这里</div>}
-      {synthLog.map((e) => (
-        <div key={e.id} className={`st-log-item ${e.source}`}>
-          <span className="st-log-src">{e.source === 'external' ? `外部 ${e.ip}` : '本机'}</span>
-          <span className="st-log-main">
-            <b>{e.voice}</b>
-            <span>{e.text}</span>
-          </span>
-          <span className="st-log-stat">
-            {e.ok === null ? <em className="run">进行中</em>
-              : e.ok ? <em>已完成{e.duration != null ? ` · ${e.duration}s` : ''}</em>
-              : <em className="fail">失败</em>}
-            <i>{new Date(e.ts * 1000).toLocaleTimeString('zh-CN', { hour12: false })}</i>
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-
   const metricsBody = (
     <div className="st-metrics">
       <div className="st-metric"><span>首包延迟</span><b>{lastMetrics ? `${lastMetrics.first_ms} ms` : '—'}</b></div>
@@ -411,7 +381,6 @@ export function StreamPage() {
     service: { icon: Boxes, title: '服务配置', body: serviceBody },
     examples: { icon: Play, title: '接入示例', body: examplesBody },
     metrics: { icon: Activity, title: '运行指标', body: metricsBody },
-    log: { icon: History, title: '合成记录', body: logBody },
   };
 
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>({});

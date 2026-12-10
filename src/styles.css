@@ -737,6 +737,17 @@
 .synth-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .synth-free { align-items: center; }
 
+/* 语气预设 sits above the chip groups as a toolbar, not as a sixth group:
+   it stores what the groups below currently hold */
+.synth-preset-row {
+  padding-bottom: 12px; margin-bottom: 12px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+.synth-preset-edit { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.synth-preset-edit .synth-select { max-width: 240px; }
+.synth-preset-edit .synth-input { height: 32px; flex: 1; }
+.synth-preset-edit .cs-ghost.sm, .synth-preset-edit .cs-tonal.sm { flex: none; height: 32px; }
+
 .synth-select {
   appearance: none; -webkit-appearance: none;
   height: 32px; min-width: 132px; max-width: 200px; padding: 0 30px 0 12px;
@@ -1124,6 +1135,9 @@
 
 /* ======================= stream page ======================= */
 .st-wrap { min-width: 0; max-width: 1240px; margin: 0 auto; }
+/* the service page writes its h1 inline (no .cs-page-head), so the gap under
+   the title has to come from the heading itself */
+.st-wrap > .cs-h1 { margin: 20px 0 22px; }
 .st-master {
   display: flex; align-items: center; gap: 16px;
   background: var(--md-surface-container-lowest); border: 1px solid var(--md-outline-variant);
@@ -1225,22 +1239,6 @@
 }
 .st-metric span { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); font-weight: 600; letter-spacing: 0.5px; }
 .st-metric b { font-size: 22px; line-height: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.st-log { display: flex; flex-direction: column; }
-.st-log-item { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: var(--shape-r); }
-.st-log-item:hover { background: var(--state-hover); }
-.st-log-src {
-  flex: none; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.5px; padding: 2px 8px; border-radius: var(--shape-r);
-  background: var(--md-surface-container-highest); color: var(--md-on-surface-variant);
-}
-.st-log-item.external .st-log-src { color: var(--md-on-secondary-container); background: var(--md-secondary-container); }
-.st-log-main { flex: 1; min-width: 0; }
-.st-log-main b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.st-log-main span { display: block; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-.st-log-stat { flex: none; text-align: right; }
-.st-log-stat em { font-style: normal; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); display: block; }
-.st-log-stat em.run { color: var(--md-primary); font-weight: 600; }
-.st-log-stat em.fail { color: var(--md-error); font-weight: 600; }
-.st-log-stat i { font-style: normal; font-size: 11px; line-height: 16px; color: var(--md-outline); display: block; margin-top: 1px; }
 .st-code {
   background: var(--md-surface-container); border-radius: var(--shape-r);
   padding: 14px 16px; font-family: Consolas, 'Courier New', monospace; font-size: 12px;

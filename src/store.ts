@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress, ServerPhase, ServerState, SynthParams } from './types';
+import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress, ServerPhase, ServerState, SynthParams, TonePreset } from './types';
 import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig, HealthPayload } from './api';
 import { INSTRUCT_CHIPS, SYNTH_DEFAULTS } from './types';
 import * as api from './api';
@@ -200,6 +200,12 @@ interface StudioState {
   setSynthParams(patch: Partial<SynthParams>): void;
   /** fall back to the server's own defaults */
   resetSynthParams(): void;
+  /** named 语气 bundles (chips + free-form line + delivery knobs) */
+  tonePresets: TonePreset[];
+  /** Save the current tone under `name`; an existing name is overwritten in place. */
+  saveTonePreset(name: string): TonePreset | null;
+  applyTonePreset(id: string): void;
+  deleteTonePreset(id: string): void;
   setHistoryOpen(open: boolean): void;
   setModalVoice(v: Voice | null): void;
   addHistory(item: HistoryItem): void;
@@ -367,6 +373,57 @@ function loadSynthParams(): { params: SynthParams; dirty: boolean } {
 
 const initialSynth = loadSynthParams();
 
+const TONE_KEY = 'cosy-tone-presets';
+const TONE_CAP = 40;
+
+// Same posture as history: the file is hand-editable, so repair instead of
+// trusting it. A preset missing its params would crash the chip row on load.
+function loadTonePresets(): TonePreset[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(localStorage.getItem(TONE_KEY) || '[]');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const d = SYNTH_DEFAULTS;
+  const num = (v: unknown, lo: number, hi: number, fb: number) =>
+    (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fb);
+  const out: TonePreset[] = [];
+  for (const row of raw as Array<Record<string, unknown>>) {
+    if (!row || typeof row !== 'object') continue;
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    if (!name) continue;
+    const p = (row.params && typeof row.params === 'object' ? row.params : {}) as Record<string, unknown>;
+    out.push({
+      id: typeof row.id === 'string' && row.id ? row.id : `t_${out.length}_${Date.now()}`,
+      name: name.slice(0, 40),
+      chips: Array.isArray(row.chips) ? row.chips.filter((c): c is string => typeof c === 'string') : [],
+      customInstruct: typeof row.customInstruct === 'string' ? row.customInstruct : '',
+      params: {
+        speed: Math.round(num(p.speed, 0.5, 2, d.speed) * 100) / 100,
+        topK: Math.round(num(p.topK, 1, 100, d.topK)),
+        flowSteps: Math.round(num(p.flowSteps, 2, 40, d.flowSteps)),
+        maxRatio: Math.round(num(p.maxRatio, 2, 60, d.maxRatio)),
+        minRatio: Math.round(num(p.minRatio, 1, 20, d.minRatio)),
+        sentMinLen: Math.round(num(p.sentMinLen, 4, 80, d.sentMinLen)),
+        textFrontend: typeof p.textFrontend === 'boolean' ? p.textFrontend : d.textFrontend,
+      },
+      createdAt: typeof row.createdAt === 'number' ? row.createdAt : Date.now(),
+    });
+    if (out.length >= TONE_CAP) break;
+  }
+  return out;
+}
+
+function saveTonePresets(items: TonePreset[]): void {
+  try {
+    localStorage.setItem(TONE_KEY, JSON.stringify(items));
+  } catch {
+    /* storage full — the in-memory list is still usable this session */
+  }
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   view: 'square',
   theme: (localStorage.getItem('cosy-studio-theme') as 'light' | 'dark') || 'light',
@@ -424,6 +481,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   customInstruct: '',
   synthParams: initialSynth.params,
   synthDirty: initialSynth.dirty,
+  tonePresets: loadTonePresets(),
   lastRunSeed: null,
   status: 'idle',
   genProgress: 0,
@@ -924,8 +982,41 @@ export const useStudio = create<StudioState>((set, get) => ({
       : { ...SYNTH_DEFAULTS };
     set({ synthParams: next, synthDirty: false });
   },
-  setHistoryOpen: (historyOpen) => set({ historyOpen }),
-  setModalVoice: (modalVoice) => set({ modalVoice }),
+  saveTonePreset: (rawName) => {
+    const name = rawName.trim().slice(0, 40);
+    if (!name) return null;
+    const { chips, customInstruct, synthParams: p, tonePresets } = get();
+    const { seed: _seed, ...params } = p;
+    const prev = tonePresets.find((t) => t.name === name);
+    // same name = "update this preset", not a second one with the same label
+    const entry: TonePreset = {
+      id: prev?.id || `t_${Date.now().toString(36)}`,
+      name,
+      chips: [...chips],
+      customInstruct,
+      params,
+      createdAt: Date.now(),
+    };
+    const next = prev
+      ? tonePresets.map((t) => (t.id === prev.id ? entry : t))
+      : [entry, ...tonePresets].slice(0, TONE_CAP);
+    saveTonePresets(next);
+    set({ tonePresets: next });
+    return entry;
+  },
+  applyTonePreset: (id) => {
+    const t = get().tonePresets.find((x) => x.id === id);
+    if (!t) return;
+    set({ chips: [...t.chips], customInstruct: t.customInstruct });
+    // goes through setSynthParams so the preset sticks across a restart
+    get().setSynthParams(t.params);
+  },
+  deleteTonePreset: (id) => {
+    const next = get().tonePresets.filter((t) => t.id !== id);
+    saveTonePresets(next);
+    set({ tonePresets: next });
+  },
+  setHistoryOpen: (historyOpen) => set({ historyOpen }),  setModalVoice: (modalVoice) => set({ modalVoice }),
   addHistory: (item) => {
     const prev = get().history;
     const history = [item, ...prev].slice(0, HISTORY_CAP);
