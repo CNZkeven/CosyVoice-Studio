@@ -55,6 +55,20 @@ export async function getModels(): Promise<{ current: string; models: ModelEntry
 export type KeepMode = 'always' | 'idle' | 'on_use';
 export type DevicePref = 'auto' | 'cpu' | `cuda:${number}`;
 
+/**
+ * Inference engine. `torch` runs the PyTorch modules on the discrete GPU;
+ * the `ov-*` ids run the converted OpenVINO graphs and leave that GPU alone.
+ */
+export type EngineId = 'torch' | 'ov-igpu' | 'ov-npu' | 'ov-cpu';
+
+export interface EngineEntry {
+  id: EngineId;
+  label: string;
+  hint: string;
+  available: boolean;
+  reason: string;
+}
+
 export interface DeviceEntry {
   id: string;
   label: string;
@@ -86,14 +100,30 @@ export async function getSettings(): Promise<{
   keep_mode: KeepMode; idle_minutes: number; resident: string;
   device: DevicePref; active_device: string; devices: DeviceEntry[];
   auto_load: boolean; model_loaded: boolean;
+  engine: EngineId; engines: EngineEntry[];
+  ov_devices: { id: string; name: string }[];
+  ov_model_dir: string;
+  torch_fp16: boolean;
+  engine_label?: string;
+  engine_device?: string;
+  engine_is_ov?: boolean;
+  supports_weights_switch?: boolean;
+  supports_offload?: boolean;
+  supports_seed?: boolean;
 }> {
   const r = await fetch(`${base}/api/settings`, { headers: authHeaders() });
   if (!r.ok) throw new Error('settings failed');
   return r.json();
 }
 
-export async function postSettings(patch: { keep_mode?: KeepMode; device?: DevicePref; auto_load?: boolean }): Promise<{
+export async function postSettings(patch: {
+  keep_mode?: KeepMode; device?: DevicePref; auto_load?: boolean;
+  engine?: EngineId; torch_fp16?: boolean;
+}): Promise<{
   keep_mode: KeepMode; resident: string; device: DevicePref; active_device: string;
+  engine?: EngineId; engine_label?: string; engine_device?: string;
+  engine_is_ov?: boolean; supports_weights_switch?: boolean;
+  supports_offload?: boolean; supports_seed?: boolean;
 }> {
   const r = await fetch(`${base}/api/settings`, {
     method: 'POST',

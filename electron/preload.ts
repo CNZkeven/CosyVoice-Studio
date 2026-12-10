@@ -88,9 +88,9 @@ contextBridge.exposeInMainWorld('studio', {
   dl: {
     plan: (refresh?: boolean) =>
       ipcRenderer.invoke('dl:plan', { refresh }) as Promise<{
-        ok: boolean; files?: number; lite?: number; full?: number; message?: string;
+        ok: boolean; files?: number; lite?: number; full?: number; ov?: number; message?: string;
       }>,
-    start: (job: 'models' | 'env-gpu', variant?: 'lite' | 'full') =>
+    start: (job: 'models' | 'env-gpu' | 'ov', variant?: 'lite' | 'full' | 'ov') =>
       ipcRenderer.invoke('dl:start', { job, variant }) as Promise<{ ok: boolean; message: string; dir?: string }>,
     pause: () => ipcRenderer.invoke('dl:pause') as Promise<{ ok: boolean }>,
     cancel: (clean?: boolean) => ipcRenderer.invoke('dl:cancel', { clean }) as Promise<{ ok: boolean }>,
@@ -98,9 +98,11 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.invoke('dl:status') as Promise<{
         running: boolean;
         last: DlProgress | null;
-        plan: { files: number; lite: number; full: number } | null;
+        plan: { files: number; lite: number; full: number; ov?: number } | null;
         modelInstalled: boolean;
         modelDir: string;
+        ovInstalled?: boolean;
+        ovDir?: string;
       }>,
     onProgress: (cb: (p: DlProgress) => void) => {
       ipcRenderer.on('dl:progress', (_e, p) => cb(p));

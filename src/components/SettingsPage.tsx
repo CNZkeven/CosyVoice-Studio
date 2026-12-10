@@ -55,6 +55,7 @@ export function SettingsPage() {
     health, serverOnline, serverPhase, serverSince,
     keepMode, setKeepMode, keepSaving, resident, refreshResidency,
     devicePref, setDevicePref, activeDevice, devices, deviceSaving,
+    engine, engines, engineSaving, setEngine, torchFp16, setTorchFp16, ovModelDir,
     sysInfo, loadSystemInfo,
     beginInstall, patchInstall, clearInstall, showDialog, reconnectBackend,
   } = useStudio();
@@ -67,6 +68,31 @@ export function SettingsPage() {
   const [diag, setDiag] = useState<BackendDiag | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
   const [tick, setTick] = useState(0);
+
+  // OpenVINO graphs are a separate 2.7 GB download, offered right where the
+  // engine is picked — making the user hunt for it in the wizard would be worse.
+  const [ovBusy, setOvBusy] = useState(false);
+  const [ovProg, setOvProg] = useState<import('../types').DlProgress | null>(null);
+  const [ovMsg, setOvMsg] = useState('');
+  useEffect(() => {
+    const b = typeof window !== 'undefined' ? window.studio : undefined;
+    if (!b?.dl) return;
+    b.dl.onProgress((p) => { if (p.job === 'ov') setOvProg(p); });
+  }, []);
+  const startOv = async () => {
+    const b = typeof window !== 'undefined' ? window.studio : undefined;
+    if (!b?.dl || ovBusy) return;
+    setOvBusy(true);
+    setOvMsg('');
+    const r = await b.dl.start('ov');
+    setOvBusy(false);
+    if (!r.ok) setOvMsg(r.message || '下载失败');
+    else {
+      setOvProg(null);
+      await refreshResidency();
+    }
+  };
+  const needsOv = engines.some((e) => e.id !== 'torch' && !e.available && e.reason.includes('OpenVINO 模型'));
 
   // 1 s heartbeat only while the backend is booting, so "已等待 12s" is real
   useEffect(() => {
@@ -329,16 +355,92 @@ export function SettingsPage() {
           <span className="set-block-icon"><Gauge size={20} /></span>
           <div>
             <b>推理性能</b>
-            <span>当前生效：{activeDevice === 'cuda' ? `${gpuLabel} ${activeDevice}` : 'CPU'} · {resident === 'cuda' ? '模型常驻显存' : '模型已释放'}</span>
+            <span>
+              当前生效：{
+                engine === 'torch'
+                  ? (activeDevice === 'cuda' ? `${gpuLabel} ${activeDevice}` : 'CPU')
+                  : (engines.find((e) => e.id === engine)?.label ?? engine)
+              } · {engine !== 'torch' ? 'OpenVINO 图常驻内存' : resident === 'cuda' ? '模型常驻显存' : '模型已释放'}
+            </span>
           </div>
-          {(deviceSaving || keepSaving) && <Loader2 size={18} className="spin" style={{ marginLeft: 'auto' }} />}
+          {(deviceSaving || keepSaving || engineSaving) && <Loader2 size={18} className="spin" style={{ marginLeft: 'auto' }} />}
         </div>
         <div className="set-card">
+          <div className="set-sub">
+            推理引擎 · PyTorch 用独显最快；OpenVINO 改用核显，独显可以完全让给游戏
+            <HelpTip
+              label="推理引擎：查看说明"
+              text="OpenVINO 需要先下载一份转换好的模型（约 2.7 GB）。切换引擎会重新加载模型，需要十几秒。核显推理比独显慢约 4–5 倍，但不会抢占独显和显存。"
+            />
+          </div>
+          <div className="set-modes" role="radiogroup" aria-label="推理引擎">
+            {engines.map((e) => (
+              <button
+                key={e.id}
+                role="radio"
+                aria-checked={engine === e.id}
+                className={`set-mode ${engine === e.id ? 'on' : ''}`}
+                disabled={engineSaving || !e.available}
+                onClick={() => void setEngine(e.id)}
+              >
+                <span className="set-mode-icon">{e.id === 'torch' ? <Zap size={20} /> : <MemoryStick size={20} />}</span>
+                <span className="set-mode-txt">
+                  <b>{e.label}</b>
+                  <span>{e.available ? e.hint : e.reason}</span>
+                </span>
+                <span className={`set-radio ${engine === e.id ? 'on' : ''}`} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          {needsOv && (
+            <div className="set-modes">
+              <button
+                className="set-mode"
+                disabled={ovBusy}
+                onClick={() => void startOv()}
+              >
+                <span className="set-mode-icon">{ovBusy ? <Loader2 size={20} className="spin" /> : <CloudDownload size={20} />}</span>
+                <span className="set-mode-txt">
+                  <b>{ovBusy ? `正在下载 ${Math.round(ovProg?.percent || 0)}%` : '下载 OpenVINO 模型（2.7 GB）'}</b>
+                  <span>
+                    {ovMsg || (ovBusy && ovProg
+                      ? `${ovProg.file} · ${(ovProg.speed / 1048576).toFixed(1)} MB/s`
+                      : '下载后即可用核显推理，把独显完整让给游戏')}
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+          {engine === 'torch' && (
+            <>
+              <div className="set-sub">
+                FP16 半精度 · RTX 4070 实测反而慢 7%（0.5B 模型瓶颈在调度而非算力），默认关闭
+              </div>
+              <div className="set-modes">
+                <button
+                  role="switch"
+                  aria-checked={torchFp16}
+                  className={`set-mode ${torchFp16 ? 'on' : ''}`}
+                  disabled={engineSaving}
+                  onClick={() => void setTorchFp16(!torchFp16)}
+                >
+                  <span className="set-mode-icon"><Gauge size={20} /></span>
+                  <span className="set-mode-txt">
+                    <b>{torchFp16 ? 'FP16 已开启' : 'FP16 已关闭'}</b>
+                    <span>开启后切换需要重新加载模型</span>
+                  </span>
+                  <span className={`set-radio ${torchFp16 ? 'on' : ''}`} aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          )}
           <div className="set-sub">
             推理设备 · 有独立显卡时选 GPU，速度快得多
             <HelpTip
               label="推理设备：查看说明"
-              text={sysInfo?.rocm
+              text={engine !== 'torch'
+                ? 'OpenVINO 引擎自己管理设备（核显 / NPU / CPU），这里的选项不生效。'
+                : sysInfo?.rocm
                 ? '当前为 ROCm 版 PyTorch，GPU 选项运行在 AMD 显卡上。'
                 : 'AMD 显卡：Linux + ROCm 版 PyTorch 环境下，GPU 选项即走 ROCm；Windows 环境暂无官方 ROCm 轮子，AMD 显卡将以 CPU 模式运行。'}
             />
@@ -346,7 +448,9 @@ export function SettingsPage() {
           <div className="set-modes" role="radiogroup" aria-label="推理设备">
             {devices.map((d) => {
               const isCuda = d.id.startsWith('cuda');
-              const desc = isCuda
+              const desc = engine !== 'torch'
+                ? '由 OpenVINO 引擎接管'
+                : isCuda
                 ? (d.available ? `${d.label}${d.name ? ' · ' + d.name : ''}（${sysInfo?.rocm ? 'ROCm' : 'CUDA'} 加速）` : '未检测到可用 GPU')
                 : DEVICE_DESC[d.id] || '';
               return (
@@ -355,7 +459,7 @@ export function SettingsPage() {
                   role="radio"
                   aria-checked={devicePref === d.id}
                   className={`set-mode ${devicePref === d.id ? 'on' : ''}`}
-                  disabled={deviceSaving || (isCuda && !d.available)}
+                  disabled={deviceSaving || engine !== 'torch' || (isCuda && !d.available)}
                   onClick={() => void setDevicePref(d.id as DevicePref)}
                 >
                   <span className="set-mode-icon"><Cpu size={20} /></span>
@@ -369,7 +473,7 @@ export function SettingsPage() {
             })}
           </div>
           <div className="set-sub">
-            显存策略 · {activeDevice === 'cpu' ? '当前为 CPU 推理，显存策略不生效' : '在「响应速度」和「显存占用」之间取舍'}
+            显存策略 · {engine !== 'torch' ? 'OpenVINO 引擎不使用显存，此项不生效' : activeDevice === 'cpu' ? '当前为 CPU 推理，显存策略不生效' : '在「响应速度」和「显存占用」之间取舍'}
           </div>
           <div className="set-modes" role="radiogroup" aria-label="显存策略">
             {MODES.map((m) => (
@@ -378,7 +482,7 @@ export function SettingsPage() {
                 role="radio"
                 aria-checked={keepMode === m.id}
                 className={`set-mode ${keepMode === m.id ? 'on' : ''}`}
-                disabled={keepSaving || activeDevice === 'cpu'}
+                disabled={keepSaving || engine !== 'torch' || activeDevice === 'cpu'}
                 onClick={() => void setKeepMode(m.id)}
               >
                 <span className="set-mode-icon"><m.icon size={20} /></span>

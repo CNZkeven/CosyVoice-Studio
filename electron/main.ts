@@ -1017,13 +1017,22 @@ const MODEL_DIR_NAME = process.env.COSYVOICE_MODEL_NAME || 'Fun-CosyVoice3-0.5B-
 // so one downloader covers both jobs. Override with COSYVOICE_ENV_REPO.
 const ENV_REPO = process.env.COSYVOICE_ENV_REPO ?? 'yuukisnow/cosyvoice-studio-env';
 const ENV_ARCHIVE = process.env.COSYVOICE_ENV_ARCHIVE || 'CosyVoice_Env_GPU.7z';
+// Converted OpenVINO graphs (2.7 GB). Separate from the .pt drop because the two
+// engines are alternatives, not a superset: a torch user should not pay for the
+// IR files and an iGPU user should not pay for 5 GB of PyTorch weights.
+const OV_REPO = process.env.COSYVOICE_OV_REPO || 'snake7gun/Fun-CosyVoice3-0.5B-2512-fp16-ov';
+const OV_DIR_NAME = process.env.COSYVOICE_OV_NAME || 'Fun-CosyVoice3-0.5B-2512-ov';
 
 let dlJob: RepoDownloader | null = null;
 let dlLast: DlProgress | null = null;
-let dlPlan: { at: number; files: number; lite: number; full: number } | null = null;
+let dlPlan: { at: number; files: number; lite: number; full: number; ov: number } | null = null;
 
 function modelsDest(): string {
   return path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models', MODEL_DIR_NAME);
+}
+
+function ovDest(): string {
+  return path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'models', OV_DIR_NAME);
 }
 
 function sendDl(p: DlProgress): void {
@@ -1040,14 +1049,20 @@ ipcMain.handle('dl:plan', async (_e, opts?: { refresh?: boolean }) => {
   try {
     const files = await listRepo('models', MODEL_REPO);
     const bytes = variantBytes(files);
-    dlPlan = { at: Date.now(), files: files.length, lite: bytes.lite, full: bytes.full };
+    // The OV repo is a separate listing; a failure there must not break the
+    // model plan, so it degrades to "unknown size" instead of throwing.
+    let ov = 0;
+    try {
+      ov = variantBytes(await listRepo('models', OV_REPO)).ov;
+    } catch { /* leave 0 */ }
+    dlPlan = { at: Date.now(), files: files.length, lite: bytes.lite, full: bytes.full, ov };
     return { ok: true, ...dlPlan };
   } catch (e) {
     return { ok: false, message: `无法连接 ModelScope：${(e as Error).message}` };
   }
 });
 
-ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu'; variant?: ModelVariant }) => {
+ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov'; variant?: ModelVariant }) => {
   if (dlJob?.isRunning) return { ok: false, message: '已有下载任务在进行' };
   const job = opts?.job;
   if (job === 'models') {
@@ -1062,6 +1077,18 @@ ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu'; variant
       // model-less mode and would answer 503 until restarted
       void restartServer();
     }
+    return r;
+  }
+  if (job === 'ov') {
+    const dest = ovDest();
+    dlJob = new RepoDownloader(
+      { job: 'ov', kind: 'models' as RepoKind, repo: OV_REPO, dest, variant: 'ov' },
+      sendDl,
+    );
+    const r = await dlJob.run();
+    // the server only learns about the IR drop at engine-switch time, but a
+    // restart keeps /api/settings' availability list honest either way
+    if (r.ok) void restartServer();
     return r;
   }
   if (job === 'env-gpu') {
@@ -1109,6 +1136,8 @@ ipcMain.handle('dl:status', () => {
     plan: dlPlan,
     modelInstalled: !!dir && process.env.COSYVOICE_FORCE_SETUP !== '1',
     modelDir: dir || modelsDest(),
+    ovInstalled: fs.existsSync(path.join(ovDest(), 'openvino_model.xml')),
+    ovDir: ovDest(),
   };
 });
 

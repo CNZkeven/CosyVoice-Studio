@@ -19,7 +19,7 @@ import * as http from 'node:http';
 import { URL } from 'node:url';
 
 export type RepoKind = 'models' | 'datasets';
-export type ModelVariant = 'lite' | 'full';
+export type ModelVariant = 'lite' | 'full' | 'ov';
 
 export type RemoteFile = { path: string; size: number; sha256: string };
 
@@ -61,16 +61,38 @@ const LITE_FILES = [
 ];
 const LITE_DIRS = ['CosyVoice-BlankEN'];
 
+// The OpenVINO drop is its own repo with its own layout: 10 IR graph files plus
+// the tokenizer, config and the Qwen tokenizer folder. It also carries a stray
+// upload directory and a README, so this is an allow-list rather than "all".
+const OV_FILES = [
+  'cosyvoice3.yaml',
+  'configuration.json',
+  'campplus.onnx',
+  'speech_tokenizer_v3.onnx',
+  'openvino_model.xml', 'openvino_model.bin',
+  'openvino_text_embeddings_model.xml', 'openvino_text_embeddings_model.bin',
+  'openvino_speech_embeddings_model.xml', 'openvino_speech_embeddings_model.bin',
+  'openvino_flow_embeddings_model.xml', 'openvino_flow_embeddings_model.bin',
+  'openvino_flow_estimator_model.xml', 'openvino_flow_estimator_model.bin',
+  'openvino_hift_model.xml', 'openvino_hift_model.bin',
+];
+const OV_DIRS = ['CosyVoice-BlankEN'];
+
 export function pickFiles(files: RemoteFile[], variant: ModelVariant): RemoteFile[] {
   if (variant === 'full') return files;
+  if (variant === 'ov') {
+    return files.filter(
+      (f) => OV_FILES.includes(f.path) || OV_DIRS.some((d) => f.path.startsWith(d + '/')),
+    );
+  }
   return files.filter(
     (f) => LITE_FILES.includes(f.path) || LITE_DIRS.some((d) => f.path.startsWith(d + '/')),
   );
 }
 
-export function variantBytes(files: RemoteFile[]): { lite: number; full: number } {
+export function variantBytes(files: RemoteFile[]): { lite: number; full: number; ov: number } {
   const sum = (list: RemoteFile[]) => list.reduce((a, f) => a + f.size, 0);
-  return { lite: sum(pickFiles(files, 'lite')), full: sum(files) };
+  return { lite: sum(pickFiles(files, 'lite')), full: sum(files), ov: sum(pickFiles(files, 'ov')) };
 }
 
 function getJson(url: string): Promise<any> {

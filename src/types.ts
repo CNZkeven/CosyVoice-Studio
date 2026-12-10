@@ -127,16 +127,18 @@ export interface WindowStudio {
     }>;
   };
   dl: {
-    plan(refresh?: boolean): Promise<{ ok: boolean; files?: number; lite?: number; full?: number; message?: string }>;
+    plan(refresh?: boolean): Promise<{ ok: boolean; files?: number; lite?: number; full?: number; ov?: number; message?: string }>;
     start(job: DlJob, variant?: ModelVariant): Promise<{ ok: boolean; message: string; dir?: string }>;
     pause(): Promise<{ ok: boolean }>;
     cancel(clean?: boolean): Promise<{ ok: boolean }>;
     status(): Promise<{
       running: boolean;
       last: DlProgress | null;
-      plan: { files: number; lite: number; full: number } | null;
+      plan: { files: number; lite: number; full: number; ov?: number } | null;
       modelInstalled: boolean;
       modelDir: string;
+      ovInstalled?: boolean;
+      ovDir?: string;
     }>;
     onProgress(cb: (p: DlProgress) => void): void;
   };
@@ -144,8 +146,8 @@ export interface WindowStudio {
   disk(target?: string): Promise<{ ok: boolean; free: number; total: number; message?: string }>;
 }
 
-export type DlJob = 'models' | 'env-gpu';
-export type ModelVariant = 'lite' | 'full';
+export type DlJob = 'models' | 'env-gpu' | 'ov';
+export type ModelVariant = 'lite' | 'full' | 'ov';
 
 export type DlPhase = 'listing' | 'download' | 'verify' | 'extract' | 'done' | 'error' | 'paused';
 

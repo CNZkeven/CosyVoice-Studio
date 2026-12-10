@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Voice, HistoryItem, GenStatus, ModelEntry, InstallKind, InstallProgress, ServerPhase, ServerState, SynthParams, TonePreset } from './types';
-import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig, HealthPayload } from './api';
+import type { KeepMode, DevicePref, DeviceEntry, SystemInfo, GenParams, GenMetrics, ServiceConfig, HealthPayload, EngineId, EngineEntry } from './api';
 import { INSTRUCT_CHIPS, SYNTH_DEFAULTS } from './types';
 import * as api from './api';
 import { StreamPlayer } from './audio';
@@ -105,6 +105,13 @@ interface StudioState {
   activeDevice: string;
   devices: DeviceEntry[];
   deviceSaving: boolean;
+  /** active inference engine; `ov-*` runs on the Intel iGPU / NPU instead of CUDA */
+  engine: EngineId;
+  engines: EngineEntry[];
+  engineSaving: boolean;
+  /** where the OpenVINO IR drop lives on disk ('' = not downloaded) */
+  ovModelDir: string;
+  torchFp16: boolean;
   sysInfo: SystemInfo | null;
   voices: Voice[];
   /** preset ids removed from the library — restorable, the files stay on disk */
@@ -188,6 +195,9 @@ interface StudioState {
   switchModel(id: string): Promise<void>;
   setKeepMode(mode: KeepMode): Promise<void>;
   setDevicePref(pref: DevicePref): Promise<void>;
+  /** Switch inference engine; rebuilds the model, so it can take ~20 s. */
+  setEngine(id: EngineId): Promise<void>;
+  setTorchFp16(on: boolean): Promise<void>;
   loadSystemInfo(): Promise<void>;
   refreshResidency(): Promise<void>;
   selectVoice(id: string): void;
@@ -470,6 +480,11 @@ export const useStudio = create<StudioState>((set, get) => ({
   activeDevice: 'cpu',
   devices: [],
   deviceSaving: false,
+  engine: 'torch' as EngineId,
+  engines: [],
+  engineSaving: false,
+  ovModelDir: '',
+  torchFp16: false,
   sysInfo: null,
   voices: [],
   hiddenVoices: [],
@@ -853,6 +868,10 @@ export const useStudio = create<StudioState>((set, get) => ({
         devicePref: settings?.device ?? 'auto',
         activeDevice: settings?.active_device ?? 'cpu',
         devices: settings?.devices ?? [],
+        engine: settings?.engine ?? 'torch',
+        engines: settings?.engines ?? [],
+        ovModelDir: settings?.ov_model_dir ?? '',
+        torchFp16: settings?.torch_fp16 ?? false,
         serviceConfig: service,
         currentVoiceId: voices.some((v) => v.id === get().currentVoiceId)
           ? get().currentVoiceId
@@ -934,10 +953,39 @@ export const useStudio = create<StudioState>((set, get) => ({
     } catch { /* keep previous */ }
     finally { set({ deviceSaving: false }); }
   },
+  setEngine: async (id) => {
+    if (get().engineSaving || get().engine === id) return;
+    set({ engineSaving: true });
+    try {
+      const r = await api.postSettings({ engine: id });
+      set({
+        engine: (r.engine ?? id) as EngineId,
+        activeDevice: r.active_device,
+        resident: r.resident,
+      });
+      // the engine switch rebuilds the model; refresh what the pages read
+      await get().refreshHealth();
+    } catch { /* keep previous */ }
+    finally { set({ engineSaving: false }); }
+  },
+  setTorchFp16: async (on) => {
+    if (get().engineSaving) return;
+    set({ engineSaving: true });
+    try {
+      await api.postSettings({ torch_fp16: on });
+      set({ torchFp16: on });
+      await get().refreshHealth();
+    } catch { /* keep previous */ }
+    finally { set({ engineSaving: false }); }
+  },
   refreshResidency: async () => {
     try {
       const s = await api.getSettings();
-      set({ resident: s.resident, keepMode: s.keep_mode, activeDevice: s.active_device, devices: s.devices });
+      set({
+        resident: s.resident, keepMode: s.keep_mode, activeDevice: s.active_device,
+        devices: s.devices, engine: s.engine, engines: s.engines,
+        ovModelDir: s.ov_model_dir, torchFp16: s.torch_fp16,
+      });
     } catch { /* noop */ }
   },
   loadSystemInfo: async () => {
