@@ -10,6 +10,14 @@
 // CPU build needs openvino.dll + the CPU plugin + the IR/ONNX frontends + TBB,
 // which is 77 MB on disk and ~12 MB compressed.
 //
+// The GPU plugin is kept on purpose: `ov-igpu` is the whole point of the 0.3.38
+// engine work — run the TTS on the iGPU so the discrete card stays free for a
+// game. Without this DLL the settings page greys the option out with "未检测到
+// Intel 核显" even on machines that do have one. It is 34 MB on disk, ~12 MB
+// compressed, and self-contained (OpenVINO bundles its OpenCL runtime).
+// The NPU plugin stays dropped: 96 MB of compiler is not worth it for a beta
+// fallback, and `ov-npu` remains unavailable in the bundled env.
+//
 //   node scripts/stage-openvino.cjs          # stage into backend-stage-cpu
 //   node scripts/stage-openvino.cjs --force  # restage even if it looks done
 const fs = require('node:fs');
@@ -24,6 +32,7 @@ const KEEP_LIBS = new Set([
   'openvino.dll',
   'openvino_c.dll',
   'openvino_intel_cpu_plugin.dll',
+  'openvino_intel_gpu_plugin.dll',
   'openvino_ir_frontend.dll',
   'openvino_onnx_frontend.dll',
   'openvino_auto_plugin.dll',
@@ -37,6 +46,7 @@ const DROP_DIRS = ['include', 'cmake'];
 
 function looksStaged() {
   return fs.existsSync(path.join(dest, 'libs', 'openvino_intel_cpu_plugin.dll'))
+    && fs.existsSync(path.join(dest, 'libs', 'openvino_intel_gpu_plugin.dll'))
     && fs.existsSync(path.join(dest, 'libs', 'openvino_onnx_frontend.dll'))
     && fs.existsSync(path.join(dest, 'frontend'));
 }

@@ -1,0 +1,26 @@
+feat(env): GPU 环境包补全 OpenVINO（核显/NPU 真正可用）+ 裁剪 2.7 GB
+
+0.3.39 把 OpenVINO 内置进安装包时，stage-openvino.cjs 的白名单只留了 CPU
+插件；GPU 环境包（backend-stage）里干脆没有 openvino。于是 0.3.38 做的
+「核显跑 OV、把独显让给游戏」在发布形态下根本跑不起来 —— 只有开发机的
+.venv（完整 246 MB）能跑出 2.92x 那个数。
+
+改动：
+- stage-openvino.cjs: KEEP_LIBS 补 GPU 插件及其依赖（77 -> 109 MB），
+  内置环境的 OV 现在能枚举 CPU/GPU.0/GPU.1
+- backend-stage: 拷入完整 openvino wheel（含 NPU 编译器），去掉 include/cmake
+- scripts/trim-stage.cjs: 新建，删 *.lib/*.pdb/*.exp/*.a + 名为 include 的目录
+- build-env.ps1: 打包前先 trim；-mx=9 降为 -mx=5（5.2 GB solid 包用 -mx=9 要
+  超过 8 GB 内存，机器上常驻 TTS 后端时 7za 直接 exit 8）
+- main.ts: EXPECTED_ENV_VERSION 1 -> 2
+- publish-env.cmd: 修 SRC 硬编码 0.3.7 导致版本参数失效的 bug
+
+体积：GPU 环境包 2.14 -> 1.98 GB（解压 8.07 -> 5.23 GB），多出的 233 MB
+OpenVINO 由删掉的 2.7 GB .lib / 9628 个头文件抵掉。安装包 279 -> 285 MB。
+
+坑：fs.rmSync 逐文件删 4 万个文件会撞 safe-delete 批量守卫（阈值 50/次），
+改成整棵树交给一个子进程的 Remove-Item 管道。
+
+验证：GPU stage torch 2.8.0+cu128 / cuda True / RTX 4070；两处环境均能枚举
+CPU+GPU.0+GPU.1(+NPU)；7za t 全包 CRC 通过（24527 文件 5.48 GB）；
+verify-asar / verify-ipc 全过。

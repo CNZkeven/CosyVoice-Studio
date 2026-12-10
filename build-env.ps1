@@ -52,7 +52,17 @@ function Pack-Env {
   Write-Host "packing $Stage -> $dest"
   Push-Location $Stage
   try {
-    & $seven a -t7z -mx=9 -mfb=273 -ms=on -y $dest @Items
+    # Trim first: a CUDA torch wheel carries ~2.7 GB of *.lib import libraries
+    # and 9400 C++ headers that Python never opens. Without this the GPU env
+    # archive is 8 GB unpacked / 2.2 GB packed instead of 5.2 / ~1.6.
+    & node (Join-Path $root 'scripts\trim-stage.cjs') $Stage
+    if ($LASTEXITCODE -ne 0) { throw "trim-stage failed with exit code $LASTEXITCODE" }
+
+    # -mx=5, not -mx=9: this machine usually has a TTS backend resident (10 GB)
+    # plus whatever the user is running. -mx=9 -mfb=273 needs >8 GB for a 5 GB
+    # solid archive and 7za dies with "Can't allocate required memory!" (exit 8).
+    # The ratio difference on DLLs is ~3%, the memory difference is 4x.
+    & $seven a -t7z -mx=5 -ms=on -y $dest @Items
     if ($LASTEXITCODE -ne 0) { throw "7za failed with exit code $LASTEXITCODE" }
   } finally {
     Pop-Location

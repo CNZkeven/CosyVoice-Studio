@@ -18,10 +18,13 @@ REM name in the repo must stay CosyVoice_Env_GPU.7z.
 REM ---------------------------------------------------------------------------
 setlocal
 set REPO=yuukisnow/cosyvoice-studio-env
+REM The app fetches the archive by this exact name, so the remote name is fixed
+REM no matter which local build we upload.
 set ARCHIVE=CosyVoice_Env_GPU.7z
-set SRC=%~dp0..\release\CosyVoice_Env_GPU_0.3.7_Beta.7z
+set VER=%~1
+if "%VER%"=="" set VER=0.3.41
+set SRC=%~dp0..\release\CosyVoice_Env_GPU_%VER%_Beta.7z
 
-if not "%~1"=="" set ARCHIVE=CosyVoice_Env_GPU.7z
 if not exist "%SRC%" (
   echo [publish] missing archive: %SRC%
   echo [publish] build it first:  powershell -File build-env.ps1 -Kind gpu

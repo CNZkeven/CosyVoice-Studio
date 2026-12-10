@@ -107,7 +107,7 @@ function userDir(): string {
   return app.getPath('userData');
 }
 
-const EXPECTED_ENV_VERSION = 1;
+const EXPECTED_ENV_VERSION = 2;
 
 function readAutoLoad(): boolean {
   try {
