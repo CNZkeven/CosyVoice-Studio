@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { Upload, Mic, Square, Check, CircleCheck, TriangleAlert } from 'lucide-react';
+import { Upload, Mic, Square, Check, CircleCheck, TriangleAlert, Loader2 } from 'lucide-react';
 import { useStudio } from '../store';
 import * as api from '../api';
-import { toWavFile } from '../wav';
+import { browserDecodable, toWavFile } from '../wav';
 import { HelpTip } from './HelpTip';
 
 const STEPS = ['提供声音样本', '核对样本文本', '命名并入库'];
@@ -25,15 +25,40 @@ export function ClonePage() {
   const [busyText, setBusyText] = useState('');
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
+  // WMA/WMV containers Chromium cannot decode: after the backend transcodes
+  // them this holds the normalized wav that both preview and clone submit use
+  const [payload, setPayload] = useState<File | null>(null);
+  const [transcoding, setTranscoding] = useState(false);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  const acceptFile = (f: File) => {
+  const acceptFile = async (f: File) => {
+    setError('');
     setFile(f);
+    setPayload(null);
     setAudioUrl(URL.createObjectURL(f));
     setDuration(0);
-    setStep(2);
-    setError('');
+    if (await browserDecodable(f)) { setStep(2); return; }
+    // the browser cannot decode this container: ask the backend (torchaudio →
+    // soundfile → ffmpeg) to transcode it; preview and submit then use the wav
+    setTranscoding(true);
+    try {
+      const blob = await api.decodeAudio(f);
+      const wav = new File(
+        [blob],
+        `${f.name.replace(/\.[^.]+$/, '') || 'sample'}.wav`,
+        { type: 'audio/wav' },
+      );
+      setPayload(wav);
+      setAudioUrl(URL.createObjectURL(wav));
+      setStep(2);
+    } catch {
+      setFile(null);
+      setAudioUrl(null);
+      setError('这个格式浏览器与后端都无法解码（后端转码需要电脑装有 ffmpeg）。请先转成 WAV、MP3 或 M4A 再试。');
+    } finally {
+      setTranscoding(false);
+    }
   };
 
   const startRec = async () => {
@@ -67,16 +92,20 @@ export function ClonePage() {
     setError('');
     try {
       // normalise to mono 24 kHz WAV in the renderer: clean machines have no
-      // ffmpeg, and a browser recording is webm/opus
-      let payload = file;
-      setBusyText('正在转码音频…');
-      try {
-        payload = await toWavFile(file);
-      } catch {
-        /* exotic container the browser can't decode — let the server try */
+      // ffmpeg, and a browser recording is webm/opus. A backend-transcoded
+      // payload is already wav; an original file the browser decodes gets
+      // the usual renderer path, an exotic container goes to the server raw.
+      let payloadFile = payload || file;
+      if (!payload && payloadFile.type !== 'audio/wav') {
+        setBusyText('正在转码音频…');
+        try {
+          payloadFile = await toWavFile(payloadFile);
+        } catch {
+          /* exotic container the browser can't decode — let the server try */
+        }
       }
       setBusyText('正在入库…');
-      const v = await api.cloneVoice(payload, promptText, name || '我的音色', tags);
+      const v = await api.cloneVoice(payloadFile, promptText, name || '我的音色', tags);
       await refreshVoices();
       selectVoice(v.id);
       setStep(4);
@@ -118,7 +147,7 @@ export function ClonePage() {
               第一步 · 提供声音样本
               <HelpTip
                 label="提供声音样本：查看说明"
-                text="上传 3~30 秒清晰人声，或直接录音。内容尽量自然、无背景噪音；超过 30 秒会被截断。"
+                text="上传 3~30 秒清晰人声，或直接录音。内容尽量自然、无背景噪音；超过 30 秒会被截断。WMA 等特殊格式会自动经后端转码（电脑需装有 ffmpeg）。"
               />
             </h3>
             <div
@@ -149,14 +178,24 @@ export function ClonePage() {
               <audio className="clone-audio-preview" src={audioUrl} controls
                 onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} />
             )}
-            {file && (
-              <p className="hint" style={{ marginTop: 12, marginBottom: 0 }}>
-                已选择 {file.name}
-                {duration > 0 && ` · ${duration.toFixed(1)} 秒`}
-                {duration > 30 && ' · 超过 30 秒会被截断'}
-              </p>
-            )}
-          </div>
+        {file && (
+          <p className="hint" style={{ marginTop: 12, marginBottom: 0 }}>
+            已选择 {file.name}
+            {duration > 0 && ` · ${duration.toFixed(1)} 秒`}
+            {duration > 30 && ' · 超过 30 秒会被截断'}
+          </p>
+        )}
+        {transcoding && (
+          <p className="clone-msg" style={{ marginTop: 12, marginBottom: 0 }}>
+            <Loader2 size={18} className="spin" />浏览器无法直接解码该格式，正在由后端转码…
+          </p>
+        )}
+        {!transcoding && step < 2 && error && (
+          <p className="clone-msg err" style={{ marginTop: 12, marginBottom: 0 }}>
+            <TriangleAlert size={18} />{error}
+          </p>
+        )}
+      </div>
 
           <div className={`clone-card ${step >= 2 ? '' : 'locked'}`}>
             <h3>
@@ -185,7 +224,7 @@ export function ClonePage() {
           </div>
           {error && <p className="clone-msg err"><TriangleAlert size={18} />{error}</p>}
           <div className="clone-actions">
-            <button className="cs-primary" onClick={submit} disabled={busy || !file}>
+            <button className="cs-primary" onClick={submit} disabled={busy || transcoding || !file}>
               <Check size={18} />{busy ? (busyText || '处理中…') : '完成克隆'}
             </button>
           </div>

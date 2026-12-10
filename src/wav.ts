@@ -55,8 +55,7 @@ async function resampleMono(mono: Float32Array, from: number, to: number): Promi
  * Throws when the browser itself cannot decode the input — callers should then
  * fall back to uploading the original file.
  */
-export async function toWavFile(file: File, targetRate = TARGET_RATE): Promise<File> {
-  const raw = await file.arrayBuffer();
+export async function toWavFile(file: File, targetRate = TARGET_RATE): Promise<File> {  const raw = await file.arrayBuffer();
   const Ctx = window.AudioContext
     || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) throw new Error('AudioContext unavailable');
@@ -82,4 +81,27 @@ export async function toWavFile(file: File, targetRate = TARGET_RATE): Promise<F
 
   const name = `${file.name.replace(/\.[^.]+$/, '') || 'sample'}.wav`;
   return new File([encodeWav(pcm, targetRate)], name, { type: 'audio/wav' });
+}
+
+/**
+ * True when Chromium itself can decode this file. The browser covers
+ * wav/mp3/flac/m4a/ogg/webm but NOT Windows containers like wma/wmv — those
+ * need the backend's decode chain (ffmpeg) instead.
+ */
+export async function browserDecodable(file: File): Promise<boolean> {
+  try {
+    const raw = await file.arrayBuffer();
+    const Ctx = window.AudioContext
+      || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return false;
+    const ctx = new Ctx();
+    try {
+      await ctx.decodeAudioData(raw.slice(0));
+    } finally {
+      void ctx.close();
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }

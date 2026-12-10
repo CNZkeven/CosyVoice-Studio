@@ -204,6 +204,20 @@ export async function cloneVoice(file: File, promptText: string, name: string, t
   return r.json();
 }
 
+/** Transcode an upload the browser cannot decode (wma…) via the backend's
+ *  decode chain into a mono wav blob. Throws when no decoder can (needs
+ *  ffmpeg on the machine). */
+export async function decodeAudio(file: File): Promise<Blob> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await fetch(`${base}/api/decode`, { method: 'POST', body: fd, headers: authHeaders() });
+  if (!r.ok) {
+    const j = await r.json().catch(() => null);
+    throw new Error(j?.detail || 'transcode failed');
+  }
+  return r.blob();
+}
+
 /** Remove a voice. `purge` really deletes preset files from disk; without it
  *  presets are only hidden (files stay, restorable). Clones always go away. */
 export async function deleteVoice(id: string, purge = false): Promise<{ hidden: boolean }> {
