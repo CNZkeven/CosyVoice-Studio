@@ -726,6 +726,9 @@
   border-radius: var(--shape-r); padding: 20px; min-width: 0;
 }
 .synth-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+/* standalone 流式输出 row: the head doubles as the body, so no bottom margin */
+.synth-card-head.synth-stream-head { margin-bottom: 0; }
+.synth-stream-state { margin-left: auto; font-size: 13px; line-height: 18px; color: var(--md-on-surface-variant); }
 .synth-card-icon {
   width: 32px; height: 32px; border-radius: var(--shape-squircle); flex: none;
   display: grid; place-items: center;
@@ -1266,8 +1269,6 @@
 .st-field input[type='range']::-moz-range-track, .md-slider::-moz-range-track { height: 4px; border-radius: var(--shape-r); background: var(--md-surface-container-highest); }
 .st-field input[type='range']::-moz-range-thumb, .md-slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: var(--shape-r); background: var(--md-primary); border: 3px solid var(--md-surface-container-lowest); }
 
-.st-params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
-.st-params-grid .st-field-wide { grid-column: 1 / -1; }
 
 /* M3 switch */
 .cs-switch {
@@ -1302,7 +1303,6 @@
   line-height: 18px; color: var(--md-on-surface); overflow-x: auto; white-space: pre; margin: 0 0 8px;
 }
 .st-port { margin-left: auto; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); white-space: nowrap; }
-@media (max-width: 900px) { .st-params-grid { grid-template-columns: 1fr; } }
 
 /* ======================= settings ======================= */
 .settings-wrap { min-width: 0; max-width: 1000px; margin: 0 auto; }

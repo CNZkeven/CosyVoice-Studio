@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Loader2, Play, Globe, KeyRound, Boxes, Gauge, Copy, RefreshCw, Wand2, ChevronDown, Check, Activity,
+  Loader2, Play, Globe, KeyRound, Boxes, Copy, Wand2, ChevronDown, Check, Activity,
 } from 'lucide-react';
 import { useStudio } from '../store';
 import type { ServiceConfig } from '../api';
@@ -8,16 +8,9 @@ import { HelpTip } from './HelpTip';
 import { Dropdown } from './Dropdown';
 import { Collapse } from './Collapse';
 
-const SAMPLE_RATE = 24000;
+type SecId = 'api' | 'auth' | 'service' | 'examples' | 'metrics';
 
-const GEN_DEFAULTS = {
-  stream: true, speed: 1.0, top_k: 25, flow_steps: 10,
-  max_ratio: 20, min_ratio: 2, sent_min_len: 18, text_frontend: true,
-};
-
-type SecId = 'api' | 'auth' | 'service' | 'params' | 'examples' | 'metrics';
-
-const ALL_IDS: SecId[] = ['params', 'api', 'auth', 'service', 'examples', 'metrics'];
+const ALL_IDS: SecId[] = ['api', 'auth', 'service', 'examples', 'metrics'];
 const MIN_COL_W = 460;   // px, below this reduce column count
 const MAX_COLS = 3;
 const CARD_GAP = 16;
@@ -139,7 +132,6 @@ export function StreamPage() {
   const columns = useMemo(() => balance(ALL_IDS, colCount, cardH), [colCount, cardH]);
 
   const cfg = serviceConfig;
-  const gd = cfg?.gen_defaults;
 
   const serviceEnabled = cfg?.tts_enabled ?? true;
 
@@ -150,20 +142,10 @@ export function StreamPage() {
   const patch = async (p: {
     tts_enabled?: boolean; port?: number; api_key?: string;
     auth_enabled?: boolean; default_voice_id?: string;
-    gen_defaults?: ServiceConfig['gen_defaults'];
   }) => {
     setSaving(true);
     await setServiceConfig(p);
     setSaving(false);
-  };
-
-  const patchGd = (k: string, v: number | boolean) => {
-    if (!gd) return;
-    void patch({ gen_defaults: { ...gd, [k]: v } as typeof gd });
-  };
-
-  const patchGdAll = (values: typeof GEN_DEFAULTS) => {
-    void patch({ gen_defaults: { ...values } });
   };
 
   const genKey = () => {
@@ -190,45 +172,6 @@ export function StreamPage() {
     : `ws://${apiUrl.replace(/^https?:\/\//, '')}/api/ws`;
 
   // ---------- section bodies ----------
-  const paramsBody = gd && (
-    <>
-      <div className="st-params-grid">
-        <Field label={`语速 ${gd.speed.toFixed(2)}×`} hint="0.5 – 2.0">
-          <input type="range" min={0.5} max={2} step={0.05} value={gd.speed} aria-label="语速"
-            onChange={(e) => patchGd('speed', Number(e.target.value))} />
-        </Field>
-        <Field label={`推理步数 ${gd.flow_steps}`} hint="流匹配解码步数，默认 10">
-          <input type="range" min={4} max={20} step={1} value={gd.flow_steps} aria-label="推理步数"
-            onChange={(e) => patchGd('flow_steps', Number(e.target.value))} />
-        </Field>
-        <Field label={`采样 Top-K ${gd.top_k}`} hint="LLM token 采样范围">
-          <input type="range" min={1} max={100} step={1} value={gd.top_k} aria-label="采样 Top-K"
-            onChange={(e) => patchGd('top_k', Number(e.target.value))} />
-        </Field>
-        <Field label={`切分长度 ${gd.sent_min_len} 字`} hint="越小首包越快">
-          <input type="range" min={6} max={60} step={2} value={gd.sent_min_len} aria-label="切分长度"
-            onChange={(e) => patchGd('sent_min_len', Number(e.target.value))} />
-        </Field>
-        <Field label={`长度上限 ${gd.max_ratio}×`} hint="语音/文本 token 最大比">
-          <input type="range" min={5} max={40} step={1} value={gd.max_ratio} aria-label="长度上限"
-            onChange={(e) => patchGd('max_ratio', Number(e.target.value))} />
-        </Field>
-        <Field label={`长度下限 ${gd.min_ratio}×`} hint="最小比">
-          <input type="range" min={1} max={10} step={1} value={gd.min_ratio} aria-label="长度下限"
-            onChange={(e) => patchGd('min_ratio', Number(e.target.value))} />
-        </Field>
-      </div>
-      <div className="st-row" style={{ marginTop: 12 }}>
-        <Switch on={gd.stream} onChange={(v) => patchGd('stream', v)} label="流式输出" />
-        <span className="st-switch-label">流式输出 · {gd.stream ? '逐句边生成边推送' : '整段一次返回'}</span>
-      </div>
-      <div className="st-row" style={{ marginTop: 12 }}>
-        <Switch on={gd.text_frontend} onChange={(v) => patchGd('text_frontend', v)} label="文本正则化" />
-        <span className="st-switch-label">文本正则化 · 数字/符号自动转读法</span>
-      </div>
-    </>
-  );
-
   const apiBody = (
     <>
       <Field label="本机地址" hint="供本机其他应用调用">
@@ -363,15 +306,6 @@ export function StreamPage() {
   );
 
   const bodies: Record<SecId, { icon: typeof Globe; title: string; note?: string; extra?: React.ReactNode; body: React.ReactNode }> = {
-    params: {
-      icon: Gauge, title: '合成默认参数', note: '客户端未传参时生效',
-      extra: (
-        <button className="cs-ghost sm" onClick={(e) => { e.stopPropagation(); patchGdAll(GEN_DEFAULTS); }}>
-          <RefreshCw size={18} />恢复默认
-        </button>
-      ),
-      body: paramsBody,
-    },
     api: { icon: Globe, title: 'API 入口', body: apiBody },
     auth: { icon: KeyRound, title: 'API 鉴权', body: authBody },
     service: { icon: Boxes, title: '服务配置', body: serviceBody },
@@ -403,10 +337,10 @@ export function StreamPage() {
   return (
     <div className="st-wrap">
       <h1 className="cs-h1">
-        语音合成服务
+        对外服务
         <HelpTip
-          label="语音合成服务：查看说明"
-          text="本应用就是一个 TTS 服务端。合成采用「流式输出」：文字一进来就开始出声，不必等整段生成完，所以第一句很快就听得到。本机其他程序、局域网设备或公网客户端都能调用下面的接口——底部的播放栏就能选音色、写文本、直接合成试听，接口再交给别的程序。"
+          label="对外服务：查看说明"
+          text="本应用就是一个 TTS 服务端：本机其他程序、局域网设备或公网客户端都可以调用这里的接口。音色与合成参数在「合成」页设定；这一页只负责把服务安全地开放出去——对外合成接口总开关、本机/局域网地址、API 鉴权、默认音色与接入示例。"
         />
       </h1>
 

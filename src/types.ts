@@ -268,8 +268,8 @@ export const TAG_INSERTS: { label: string; tag: string }[] = [
 
 /**
  * Per-synthesis overrides. Everything here maps 1:1 onto a backend inference
- * argument; the "service defaults" on 合成服务 are the same numbers, this is
- * just the one-off override layer.
+ * argument; the server's gen_defaults are the same numbers — reset on the
+ * 合成 page falls back to them.
  */
 export interface SynthParams {
   /** waveform time-stretch, 0.5 – 2.0 (backend `speed`) */

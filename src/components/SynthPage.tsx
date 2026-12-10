@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AudioWaveform, Play, Pause, Square, Download, Type, UserRound, Check, Server,
-  SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X, BookmarkPlus, Trash2,
+  SlidersHorizontal, ChevronDown, Dices, Minus, Plus, RotateCcw, X, BookmarkPlus, Trash2, Waves,
 } from 'lucide-react';
 import { useStudio } from '../store';
 import { CoverArt, coverTint } from '../art';
@@ -52,7 +52,7 @@ function ParamRow({ label, value, hint, children }: {
  *
  * Every knob the reference webui exposes (speed, seed, sampling, flow steps,
  * length ratios, frontend, free-form instruct) lives in 合成参数 as a
- * per-synthesis override; 合成服务 keeps the global defaults.
+ * per-synthesis override; the 对外服务 page exposes the API instead.
  */
 export function SynthPage() {
   const {
@@ -63,6 +63,7 @@ export function SynthPage() {
     waveBars, liveBars, playedRatio, timeLabel, paused, hasAudio,
     togglePlay, replay, downloadWav, lastMetrics, setView,
     tonePresets, saveTonePreset, applyTonePreset, deleteTonePreset,
+    serviceConfig, setServiceConfig,
   } = useStudio();
 
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -98,6 +99,17 @@ export function SynthPage() {
     if (!presetName.trim()) return;
     const saved = saveTonePreset(presetName);
     if (saved) { setNaming(false); setPresetName(''); }
+  };
+
+  // 流式输出 is the对外 interface's default — the app's own synthesis always
+  // streams (WS playback), so this switch only shapes what external clients
+  // get when their request does not pass stream explicitly. It used to sit in
+  // the service page's defaults pane, which duplicated the composer knobs and
+  // is gone now; here it stands alone instead of hiding inside 合成参数.
+  const gd = serviceConfig?.gen_defaults;
+  const patchStream = (v: boolean) => {
+    if (!gd) return;
+    void setServiceConfig({ gen_defaults: { ...gd, stream: v } });
   };
 
   const rememberCaret = () => {
@@ -342,6 +354,20 @@ export function SynthPage() {
           </div>
         </section>
 
+        {/* ---------- streaming default for the external API ---------- */}
+        <section className="synth-card">
+          <div className="synth-card-head synth-stream-head">
+            <span className="synth-card-icon"><Waves size={18} /></span>
+            <b>流式输出</b>
+            <HelpTip
+              label="流式输出：查看说明"
+              text="本应用自己的合成始终是流式的（边生成边播放）。这个开关决定「对外服务」接口的默认行为：客户端请求没有显式指定 stream 参数时按这里的值执行——开 = 逐句边生成边推送，关 = 整段合成完一次返回。"
+            />
+            <span className="synth-stream-state">{gd ? (gd.stream ? '逐句边生成边推送' : '整段一次返回') : '—'}</span>
+            <Switch on={!!gd?.stream} disabled={!gd} onChange={patchStream} label="流式输出" />
+          </div>
+        </section>
+
         {/* ---------- per-synthesis parameters ---------- */}
         <section className="synth-card">
           <div className="synth-card-head">
@@ -349,7 +375,7 @@ export function SynthPage() {
             <b>合成参数</b>
             <HelpTip
               label="合成参数：查看说明"
-              text="这里的每个值都直接对应后端的一次推理参数，只作用于本次合成，不会改动「合成服务」里的全局默认。语速是波形级变速；推理步数越高音质越好但更慢；长度上下限限制单句生成的最长/最短时长。"
+              text="这里的每个值都直接对应后端的一次推理参数，只作用于本次合成。语速是波形级变速；推理步数越高音质越好但更慢；长度上下限限制单句生成的最长/最短时长。"
             />
             <span className={`synth-flag ${synthDirty ? 'on' : ''}`}>
               {synthDirty ? '已调整' : '跟随服务默认'}
@@ -493,7 +519,7 @@ export function SynthPage() {
           <div className="synth-param-foot">
             <span>只作用于本次合成</span>
             <button className="cs-text sm" onClick={() => setView('stream')}>
-              全局默认在「合成服务」
+              对外接口在「对外服务」
             </button>
           </div>
           </Collapse>
@@ -592,8 +618,8 @@ export function SynthPage() {
           <button className="synth-service-link" onClick={() => setView('stream')}>
             <span className="synth-card-icon"><Server size={18} /></span>
             <span>
-              <b>合成服务</b>
-              <span>全局默认参数、对外接口与鉴权</span>
+              <b>对外服务</b>
+              <span>对外接口、鉴权与接入示例</span>
             </span>
           </button>
         </div>

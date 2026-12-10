@@ -238,6 +238,7 @@ const composer = await evaluate(`(() => {
     ddBtn: !!document.querySelector('.synth-chip-row .cs-dd-btn'),
     custom: !!document.querySelector('.synth-input[aria-label="自定义指令"]'),
     params: !!document.querySelector('.synth-disclose'),
+    streamSw: !!document.querySelector('.synth-stream-head .cs-switch'),
     seed: !!document.querySelector('.synth-input[aria-label="随机种子"]'),
     flag: document.querySelector('.synth-flag')?.textContent || '',
     railActive: document.querySelector('.cs-nav-item.active')?.textContent.trim() || '',
@@ -255,6 +256,7 @@ else {
   if (composer.chips < 18) problems.push('tone chips are too thin — the reference webui exposes many more: ' + composer.chips);
   if (!composer.custom) problems.push('free-form instruct field missing');
   if (!composer.params) problems.push('per-synthesis parameter panel missing');
+  if (!composer.streamSw) problems.push('standalone streaming switch missing on the composer');
   if (!composer.seed) problems.push('seed control missing');
   if (composer.flag !== '跟随服务默认') problems.push('parameter panel does not show its default state: ' + composer.flag);
   if (composer.tags < 5) problems.push('insert tags missing on the composer page: ' + composer.tags);
@@ -547,16 +549,16 @@ const stream = await evaluate(`(() => ({
     return h && m ? Math.round(m.getBoundingClientRect().top - h.getBoundingClientRect().bottom) : -1;
   })(),
 }))()`);
-if (stream.sections.length !== 6) problems.push('stream page should have 6 cards (test-run and the duplicate log are gone): ' + stream.sections);
+if (stream.sections.length !== 5) problems.push('stream page should have 5 cards (合成默认参数 moved to the composer): ' + stream.sections);
 if (stream.sections.includes('合成记录')) problems.push('stream page still ships the log card that 合成历史 replaces: ' + stream.sections);
-if (stream.sections[0] !== '合成默认参数') problems.push('stream page should lead with the defaults card: ' + stream.sections);
+if (stream.sections[0] !== 'API 入口') problems.push('stream page should lead with the API entry card: ' + stream.sections);
+if (stream.sections.includes('合成默认参数')) problems.push('stream page still ships the defaults card that 合成参数 replaces: ' + stream.sections);
 if (stream.sections.includes('本地试跑')) problems.push('stream page still ships the duplicate test-run card: ' + stream.sections);
 // the master switch must stay in the document flow: sticky left a see-through band
 // floating over the cards while scrolling
 if (stream.masterPos === 'sticky' || stream.masterPos === 'fixed') problems.push('master card should not stick: ' + stream.masterPos);
 if (stream.reorderToggle) problems.push('layout reorder toggle should be gone');
 if (stream.knobW !== 24) problems.push('switch handle does not grow to 24px when on: ' + stream.knobW);
-if (stream.sliders < 6) problems.push('sliders missing: ' + stream.sliders);
 if (stream.titleGap < 16) problems.push('对外合成接口 sits too close under the page title: ' + stream.titleGap + 'px');
 shots.push(await shot('33-m3-stream.png'));
 

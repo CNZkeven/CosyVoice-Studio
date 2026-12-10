@@ -4,7 +4,7 @@ import { useStudio } from '../store';
 const NAV = [
   { id: 'square', label: '声音广场', icon: Compass },
   { id: 'synth', label: '合成', icon: AudioWaveform },
-  { id: 'stream', label: '合成服务', icon: Server },
+  { id: 'stream', label: '对外服务', icon: Server },
   { id: 'clone', label: '克隆工作台', icon: Mic },
   { id: 'history', label: '合成历史', icon: History },
   { id: 'downloads', label: '下载管理', icon: CloudDownload },
