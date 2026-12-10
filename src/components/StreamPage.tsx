@@ -144,16 +144,12 @@ export function StreamPage() {
   const portDirty = editPort !== '' && Number(editPort) !== configuredPort;
 
   const patch = async (p: {
-    tts_enabled?: boolean;
-    listen?: 'local' | 'lan'; port?: number; api_key?: string;
+    tts_enabled?: boolean; port?: number; api_key?: string;
     auth_enabled?: boolean; default_voice_id?: string;
     gen_defaults?: ServiceConfig['gen_defaults'];
   }) => {
     setSaving(true);
-    const before = cfg?.listen;
     await setServiceConfig(p);
-    const after = useStudio.getState().serviceConfig;
-    if (before && after && before !== after.listen) setRestartHint(true);
     setSaving(false);
   };
 
@@ -239,7 +235,7 @@ export function StreamPage() {
           </button>
         </div>
       </Field>
-      <Field label="局域网地址" hint={cfg?.listen === 'lan' ? `局域网设备可经 ${cfg.urls.lan_ip} 访问` : '开启局域网监听后可用'}>
+      <Field label="局域网地址" hint={cfg?.urls.lan ? `局域网设备可经 ${cfg.urls.lan_ip} 访问` : '在顶部「对外合成接口」开启后可用'}>
         <div className="st-row">
           <input readOnly value={cfg?.urls.lan || '（未开启）'} className={cfg?.urls.lan ? '' : 'placeholder'} />
           {cfg?.urls.lan && (
@@ -264,22 +260,10 @@ export function StreamPage() {
             保存端口
           </button>
         </div>
-        {(portDirty || restartHint || (cfg?.restart_required && configuredPort !== effectivePort)) && (
+        {(portDirty || (cfg?.restart_required && configuredPort !== effectivePort)) && (
           <span className="st-test fail">端口已保存，重启应用后生效</span>
         )}
       </Field>
-      <div className="st-row">
-        <Switch
-          on={cfg?.listen === 'lan'}
-          disabled={saving}
-          label="开放局域网监听"
-          onChange={(v) => void patch({ listen: v ? 'lan' : 'local' })}
-        />
-        <span className="st-switch-label">
-          监听范围 · {cfg?.listen === 'lan' ? '本机 + 局域网（0.0.0.0）' : '仅本机（127.0.0.1）'}
-        </span>
-      </div>
-      {restartHint && <p className="st-test fail">监听范围已保存，重启应用后生效</p>}
     </>
   );
 
@@ -419,11 +403,19 @@ export function StreamPage() {
         <div className="st-master-txt">
           <b>对外合成接口</b>
           <span>{serviceEnabled
-            ? (serverOnline ? '开放中 · 本机与外部设备都可以调用' : '已开放 · 等待后端连接…')
+            ? (serverOnline ? '开放中 · 本机与局域网设备都可以调用' : '已开放 · 等待后端连接…')
             : '已关闭外部访问 · 本应用自己的合成不受影响'}</span>
         </div>
-        <Switch on={serviceEnabled} disabled={saving} onChange={(v) => void patch({ tts_enabled: v })} label="对外合成接口" />
+        <Switch
+          on={serviceEnabled}
+          disabled={saving}
+          label="对外合成接口"
+          onChange={(v) => { void patch({ tts_enabled: v }); if (v) setRestartHint(true); }}
+        />
       </div>
+      {restartHint && serviceEnabled && (
+        <p className="st-test fail">已保存 · 重启应用后局域网设备即可调用</p>
+      )}
 
       <div className="st-flow" ref={flowRef} style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}>
         {columns.map((col, ci) => (
