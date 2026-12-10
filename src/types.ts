@@ -97,7 +97,7 @@ export interface WindowStudio {
     onMaximized(cb: (max: boolean) => void): void;
   };
   backend: {
-    status(): Promise<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean }>;
+    status(): Promise<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled: boolean; cpuDownloaded: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean }>;
     install(archivePath: string, kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string; dir?: string }>;
     uninstall(kind: 'gpu' | 'cpu'): Promise<{ ok: boolean; message: string }>;
     pickArchive(title: string): Promise<{ picked: boolean; path?: string }>;

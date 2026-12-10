@@ -80,7 +80,9 @@ function resolveBackend(): { code: string; python: string; envPath: string; kind
     return { code: codeDir(), python: path.join(gpu, 'python', 'python.exe'), envPath: path.join(gpu, 'site-packages'), kind: 'gpu' };
   }
   const cpu = cpuEnvDir();
-  if (fs.existsSync(path.join(cpu, 'python', 'python.exe'))) {
+  // a downloaded CPU env older than EXPECTED_ENV_VERSION predates the bundled
+  // OpenVINO runtime; the installer copy is strictly newer, so skip the stale one
+  if (fs.existsSync(path.join(cpu, 'python', 'python.exe')) && envVersionAt(cpu) >= EXPECTED_ENV_VERSION) {
     return { code: codeDir(), python: path.join(cpu, 'python', 'python.exe'), envPath: path.join(cpu, 'site-packages'), kind: 'cpu' };
   }
   // the installer now carries a CPU env, so a fresh machine can talk to the
@@ -810,13 +812,16 @@ ipcMain.handle('backend:uninstall', (_e, kind: 'gpu' | 'cpu') => {
   return { ok: true, message: '已卸载，重启应用生效' };
 });
 
-function readEnvVersion(kind: 'gpu' | 'cpu'): number {
+function envVersionAt(dir: string): number {
   try {
-    const dir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', kind === 'gpu' ? 'env-gpu' : 'env-cpu');
     return JSON.parse(fs.readFileSync(path.join(dir, 'env-meta.json'), 'utf-8')).env_version ?? 1;
   } catch {
     return 1; // legacy installs assumed compatible
   }
+}
+
+function readEnvVersion(kind: 'gpu' | 'cpu'): number {
+  return envVersionAt(path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', kind === 'gpu' ? 'env-gpu' : 'env-cpu'));
 }
 
 ipcMain.handle('backend:status', () => {
@@ -835,7 +840,7 @@ ipcMain.handle('backend:status', () => {
     dir: b?.code || '',
     envKind: b?.kind || 'none',
     envDir: b?.envPath || '',
-    gpuInstalled, cpuInstalled, cpuBundled,
+    gpuInstalled, cpuInstalled, cpuBundled, cpuDownloaded: userCpu,
     gpuCompatible: !gpuInstalled || gpuVer >= EXPECTED_ENV_VERSION,
     cpuCompatible: !cpuInstalled || cpuVer >= EXPECTED_ENV_VERSION,
     autoLoad: readAutoLoad(),

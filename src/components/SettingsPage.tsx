@@ -59,7 +59,7 @@ export function SettingsPage() {
     sysInfo, loadSystemInfo,
     beginInstall, patchInstall, clearInstall, showDialog, reconnectBackend,
   } = useStudio();
-  const [backendStatus, setBackendStatus] = useState<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean } | null>(null);
+  const [backendStatus, setBackendStatus] = useState<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled: boolean; cpuDownloaded: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean } | null>(null);
   const [backendBusy, setBackendBusy] = useState(false);
   const [backendMsg, setBackendMsg] = useState('');
   const [modelStatus, setModelStatus] = useState<{ found: boolean; dir: string } | null>(null);
@@ -534,12 +534,16 @@ export function SettingsPage() {
               </div>
               <p>{backendStatus?.cpuBundled ? '随安装包提供，无需额外下载 · 无显卡也能跑，速度约为实时的 1/3' : 'CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢'}</p>
               {backendStatus && !backendStatus.cpuCompatible && (
-                <p className="st-test fail">推理环境与新版应用不兼容，请重新安装环境包</p>
+                <p className="st-test fail">
+                  {backendStatus.cpuDownloaded
+                    ? '检测到旧版 CPU 环境（无 OpenVINO），已自动改用内置环境；可卸载旧环境释放约 1 GB'
+                    : '推理环境与新版应用不兼容，请重新安装环境包'}
+                </p>
               )}
-              {!backendStatus?.cpuBundled && (
-                <button className={backendStatus?.cpuInstalled ? 'cs-ghost sm' : 'cs-tonal sm'} disabled={backendBusy}
-                  onClick={() => void (backendStatus?.cpuInstalled ? uninstallEnv('cpu') : installEnv('cpu'))}>
-                  {backendStatus?.cpuInstalled ? '卸载' : '选择环境包并安装'}
+              {backendStatus?.cpuDownloaded && (
+                <button className="cs-ghost sm" disabled={backendBusy}
+                  onClick={() => void uninstallEnv('cpu')}>
+                  卸载旧环境
                 </button>
               )}
             </div>
