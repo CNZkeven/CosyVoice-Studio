@@ -22,14 +22,19 @@ export function TitleBar() {
   const {
     theme, toggleTheme, health, serverOnline, serverPhase,
     models, modelSwitching, modelError, switchModel,
-    devices, activeDevice,
+    devices, activeDevice, engine,
   } = useStudio();
   const [maximized, setMaximized] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const backendLabel = devices.find((d) => d.id.startsWith('cuda'))?.label.split(' · ')[0] || 'GPU';
-  const deviceText = activeDevice === 'cuda' ? `${backendLabel} 就绪` : 'CPU 就绪';
+  // OV runs across a device plan (llm / flow), e.g. "NPU / GPU.1" — show the
+  // real plan instead of the generic CPU badge; the torch path keeps cuda/CPU.
+  const ovPlan = engine.startsWith('ov') && activeDevice && activeDevice.toLowerCase() !== 'cpu'
+    ? activeDevice.replace(/\s*\/\s*/g, ' · ') : '';
+  const deviceText = ovPlan ? `${ovPlan} 就绪`
+    : activeDevice === 'cuda' ? `${backendLabel} 就绪` : 'CPU 就绪';
   const booting = !serverOnline && serverPhase === 'starting';
   const offline = !serverOnline && !booting;
 

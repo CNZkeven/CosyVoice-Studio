@@ -9,11 +9,12 @@ export type DropdownOpt = { value: string; label: string };
  * text itself was hit, not the chevron), and the popup is drawn with the
  * app's surfaces instead of the OS menu, which clashed with the theme.
  */
-export function Dropdown({ value, options, onChange, ariaLabel }: {
+export function Dropdown({ value, options, onChange, ariaLabel, disabled }: {
   value: string;
   options: DropdownOpt[];
   onChange: (v: string) => void;
   ariaLabel: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [dropRight, setDropRight] = useState(false);
@@ -52,6 +53,7 @@ export function Dropdown({ value, options, onChange, ariaLabel }: {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        disabled={disabled}
         onClick={toggle}
       >
         <span className="cs-dd-label">{cur?.label}</span>

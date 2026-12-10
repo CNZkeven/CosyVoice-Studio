@@ -768,23 +768,11 @@
   border-bottom: 1px solid var(--md-outline-variant);
 }
 .synth-preset-edit { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.synth-preset-edit .synth-select { max-width: 240px; }
+/* the preset picker keeps the pill proportions the old select had */
+.synth-preset-edit .cs-dd-btn { max-width: 240px; height: 32px; padding: 0 10px 0 12px; font-size: 13px; }
+.synth-chip-row .cs-dd-btn { height: 32px; padding: 0 10px 0 12px; font-size: 13px; min-width: 132px; }
 .synth-preset-edit .synth-input { height: 32px; flex: 1; }
 .synth-preset-edit .cs-ghost.sm, .synth-preset-edit .cs-tonal.sm { flex: none; height: 32px; }
-
-.synth-select {
-  appearance: none; -webkit-appearance: none;
-  height: 32px; min-width: 132px; max-width: 200px; padding: 0 30px 0 12px;
-  border-radius: var(--shape-r); border: 1px solid var(--md-outline-variant);
-  background-color: transparent; color: var(--md-on-surface);
-  font-size: 13px; line-height: 20px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2388726A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 8px center; background-size: 16px;
-  transition: background-color var(--dur-short) var(--ease-standard), border-color var(--dur-short) var(--ease-standard);
-}
-.synth-select:hover { background-color: var(--md-surface-container-high); border-color: var(--md-outline); }
-.synth-select:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
-.synth-select option { background: var(--md-surface-container-lowest); color: var(--md-on-surface); }
 
 .synth-input {
   flex: 1; min-width: 0; height: 40px; padding: 0 12px;
@@ -1212,6 +1200,15 @@
 .st-row input[readonly] { font-family: Consolas, 'Courier New', monospace; font-size: 13px; }
 .st-row input[readonly].placeholder { color: var(--md-outline); }
 .st-row select { cursor: pointer; }
+/* the service-page model / default-voice pickers are Dropdowns now: match the
+   44px field look the surrounding inputs share */
+.st-row .cs-dd { flex: 1; min-width: 0; }
+.st-row .cs-dd-btn {
+  flex: 1; min-width: 0; height: 44px; justify-content: space-between;
+  background: var(--md-surface-container-highest); border: 1px solid var(--md-outline-variant);
+}
+.st-row .cs-dd-btn:hover:not(:disabled), .st-row .cs-dd-btn.open { background: var(--md-surface-container-high); }
+.st-row .cs-dd-label { flex: 1; min-width: 0; max-width: none; }
 .st-voice-tags { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); white-space: nowrap; }
 .st-test { font-size: 12px; line-height: 16px; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); }
 .st-test.ok { color: var(--md-success); }
@@ -1423,7 +1420,8 @@
   font-size: 14px; line-height: 20px; color: var(--md-on-surface);
   transition: background var(--dur-short) var(--ease-standard);
 }
-.cs-dd-btn:hover, .cs-dd-btn.open { background: var(--md-surface-container-highest); }
+.cs-dd-btn:hover:not(:disabled), .cs-dd-btn.open { background: var(--md-surface-container-highest); }
+.cs-dd-btn:disabled { opacity: 0.55; cursor: default; }
 .cs-dd-label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-dd-chev { flex: none; color: var(--md-on-surface-variant); transition: transform var(--dur-short) var(--ease-standard); }
 .cs-dd-btn.open .cs-dd-chev { transform: rotate(180deg); }

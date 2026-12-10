@@ -8,6 +8,7 @@ import { CoverArt, coverTint } from '../art';
 import { CHIP_GROUPS, INSTRUCT_CHIPS, TAG_INSERTS } from '../types';
 import type { TonePreset, TonePresetParams } from '../types';
 import { HelpTip } from './HelpTip';
+import { Dropdown } from './Dropdown';
 import { Switch } from './StreamPage';
 
 const BARS = 48;
@@ -238,17 +239,15 @@ export function SynthPage() {
                 </div>
               ) : (
                 <div className="synth-preset-edit">
-                  <select
-                    className="synth-select"
+                  <Dropdown
                     value={activePreset?.id || ''}
-                    aria-label="语气预设"
-                    onChange={(e) => { if (e.target.value) applyTonePreset(e.target.value); }}
-                  >
-                    <option value="">{tonePresets.length ? '不套用预设' : '还没有保存的预设'}</option>
-                    {tonePresets.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
+                    ariaLabel="语气预设"
+                    options={[
+                      { value: '', label: tonePresets.length ? '不套用预设' : '还没有保存的预设' },
+                      ...tonePresets.map((t) => ({ value: t.id, label: t.name })),
+                    ]}
+                    onChange={(v) => { if (v) applyTonePreset(v); }}
+                  />
                   <button
                     className="cs-ghost sm"
                     onClick={() => { setPresetName(activePreset?.name || ''); setNaming(true); }}
@@ -274,17 +273,15 @@ export function SynthPage() {
               <div className="synth-chip-row" key={g.id}>
                 <span className="synth-chip-label">{g.label}</span>
                 {g.kind === 'select' ? (
-                  <select
-                    className="synth-select"
+                  <Dropdown
                     value={dialect}
-                    aria-label="方言"
-                    onChange={(e) => setGroupChip(g.id, e.target.value)}
-                  >
-                    <option value="">不指定</option>
-                    {INSTRUCT_CHIPS.filter((c) => c.group === g.id).map((c) => (
-                      <option key={c.label} value={c.label}>{c.label}</option>
-                    ))}
-                  </select>
+                    ariaLabel="方言"
+                    options={[
+                      { value: '', label: '不指定' },
+                      ...INSTRUCT_CHIPS.filter((c) => c.group === g.id).map((c) => ({ value: c.label, label: c.label })),
+                    ]}
+                    onChange={(v) => setGroupChip(g.id, v)}
+                  />
                 ) : (
                   <div className="synth-chips">
                     {INSTRUCT_CHIPS.filter((c) => c.group === g.id).map((c) => (

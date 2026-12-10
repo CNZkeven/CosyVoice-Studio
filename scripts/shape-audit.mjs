@@ -31,7 +31,7 @@ const RADIUS = '28px';
 // counting distinct numbers.
 const ANCHORS = {
   square: [['.cs-banner', RADIUS], ['.cs-card', RADIUS], ['.cs-gpu', RADIUS], ['.cs-cover', RADIUS]],
-  synth: [['.synth-card', RADIUS], ['.synth-textarea', RADIUS], ['.synth-select', RADIUS], ['.synth-chips .chip', RADIUS], ['.synth-head .cs-primary', RADIUS]],
+  synth: [['.synth-card', RADIUS], ['.synth-textarea', RADIUS], ['.synth-chip-row .cs-dd-btn', RADIUS], ['.synth-chips .chip', RADIUS], ['.synth-head .cs-primary', RADIUS]],
   stream: [['.st-sec', RADIUS]],
   history: [['.hist-list', RADIUS], ['.hist-select', RADIUS]],
   settings: [['.set-card', RADIUS]],

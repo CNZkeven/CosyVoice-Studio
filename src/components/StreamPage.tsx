@@ -5,6 +5,7 @@ import {
 import { useStudio } from '../store';
 import type { ServiceConfig } from '../api';
 import { HelpTip } from './HelpTip';
+import { Dropdown } from './Dropdown';
 
 const SAMPLE_RATE = 24000;
 
@@ -301,27 +302,29 @@ export function StreamPage() {
     <>
       <Field label="模型名称" hint="全局 LLM 权重">
         <div className="st-row">
-          <select value={health?.model || ''} disabled={modelSwitching} aria-label="模型名称"
-            onChange={(e) => void switchModel(e.target.value)}>
-            {models.filter((m) => m.size_gb > 0).map((m) => (
-              <option key={m.id} value={m.id}>{m.label}（{m.size_gb} GB）</option>
-            ))}
-          </select>
+          <Dropdown
+            value={health?.model || ''}
+            ariaLabel="模型名称"
+            disabled={modelSwitching}
+            options={models.filter((m) => m.size_gb > 0).map((m) => ({
+              value: m.id, label: `${m.label}（${m.size_gb} GB）`,
+            }))}
+            onChange={(v) => void switchModel(v)}
+          />
           {modelSwitching && <Loader2 size={18} className="spin" />}
         </div>
       </Field>
       <Field label="默认音色" hint="客户端未指定 voice_id 时使用">
         <div className="st-row">
-          <select
+          <Dropdown
             value={cfg?.default_voice_id || ''}
-            aria-label="默认音色"
-            onChange={(e) => void patch({ default_voice_id: e.target.value })}
-          >
-            <option value="">（跟随本应用当前音色）</option>
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>{v.name} · {v.tags.join('/')}</option>
-            ))}
-          </select>
+            ariaLabel="默认音色"
+            options={[
+              { value: '', label: '（跟随本应用当前音色）' },
+              ...voices.map((v) => ({ value: v.id, label: `${v.name} · ${v.tags.join('/')}` })),
+            ]}
+            onChange={(v) => void patch({ default_voice_id: v })}
+          />
         </div>
       </Field>
     </>

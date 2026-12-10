@@ -230,7 +230,7 @@ const composer = await evaluate(`(() => {
     voices: document.querySelectorAll('.synth-voice').length,
     firstVoice: document.querySelector('.synth-voice b')?.textContent?.trim() || '',
     presetRow: !!document.querySelector('.synth-preset-row'),
-    dialects: document.querySelectorAll('.synth-select option').length,
+    ddBtn: !!document.querySelector('.synth-chip-row .cs-dd-btn'),
     custom: !!document.querySelector('.synth-input[aria-label="自定义指令"]'),
     params: !!document.querySelector('.synth-disclose'),
     seed: !!document.querySelector('.synth-input[aria-label="随机种子"]'),
@@ -248,7 +248,6 @@ else {
   if (composer.view !== 'synth') problems.push('docked bar did not navigate to the composer page: ' + composer.view);
   if (composer.value !== '') problems.push('composer still ships prefilled text: ' + JSON.stringify(composer.value));
   if (composer.chips < 18) problems.push('tone chips are too thin — the reference webui exposes many more: ' + composer.chips);
-  if (composer.dialects < 18) problems.push('dialect list is incomplete: ' + composer.dialects);
   if (!composer.custom) problems.push('free-form instruct field missing');
   if (!composer.params) problems.push('per-synthesis parameter panel missing');
   if (!composer.seed) problems.push('seed control missing');
@@ -258,12 +257,27 @@ else {
   // own clones are the most expensive to find again, so they pin to the top
   if (composer.firstVoice !== '我的主播腔') problems.push('user voice is not first in the composer list: ' + composer.firstVoice);
   if (!composer.presetRow) problems.push('语气 preset row missing');
+  if (!composer.ddBtn) problems.push('dialect dropdown button missing on the composer');
   if (composer.railActive !== '合成') problems.push('rail does not mark the composer as active: ' + composer.railActive);
   if (composer.fab) problems.push('docked FAB duplicates the composer primary action on its own page');
   if (composer.headPos !== 'sticky') problems.push('composer primary action is not pinned: ' + composer.headPos);
   if (composer.btnTop < 0 || composer.btnTop > composer.taTop) problems.push('composer primary action is not above the text box: ' + composer.btnTop + ' vs ' + composer.taTop);
   if (composer.tailAction) problems.push('composer still needs a scroll to reach its primary action');
 }
+
+// the dialect picker is a Dropdown now: open it and count real options
+// (click and read are separate evaluates — React renders the popup async;
+// the chip rows start with the preset row, so target the row labelled 方言)
+await evaluate(`(() => {
+  const row = [...document.querySelectorAll('.synth-chip-row')].find((r) => r.querySelector('.synth-chip-label')?.textContent === '方言');
+  row?.querySelector('.cs-dd-btn')?.click();
+  return true;
+})()`, true);
+await sleep(200);
+const ddDialects = await evaluate(`JSON.parse(JSON.stringify([...document.querySelectorAll('.synth-chip-row .cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent))).length`);
+await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`, true);
+await sleep(120);
+if (ddDialects < 18) problems.push('dialect dropdown list is incomplete: ' + ddDialects);
 shots.push(await shot('31-m3-composer.png'));
 
 // 语气预设: save the current tone, make sure it survives a restart, and that
@@ -277,6 +291,13 @@ await evaluate(`(() => {
   return true;
 })()`, true);
 await sleep(400);
+// the preset picker is a Dropdown: read its pill label, then open the popup
+const presetLabel = await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn .cs-dd-label')?.textContent.trim() || ''`);
+await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn')?.click(); true`, true);
+await sleep(200);
+const ddOpts = await evaluate(`[...document.querySelectorAll('.synth-preset-edit .cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent.trim())`);
+await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`, true);
+await sleep(120);
 const presetA = await evaluate(`(() => {
   const st = window.__cosy.getState();
   return {
@@ -284,15 +305,15 @@ const presetA = await evaluate(`(() => {
     name: st.tonePresets[0]?.name || '',
     speed: st.tonePresets[0]?.params?.speed ?? -1,
     hasSeed: st.tonePresets[0] ? 'seed' in st.tonePresets[0].params : true,
-    opts: [...document.querySelectorAll('.synth-preset-edit .synth-select option')].map((o) => o.textContent.trim()),
-    active: document.querySelector('.synth-preset-edit .synth-select')?.value || '',
     stored: JSON.parse(localStorage.getItem('cosy-tone-presets') || '[]').length,
   };
 })()`);
+presetA.label = presetLabel;
+presetA.opts = ddOpts;
 if (presetA.count !== 1) problems.push('tone preset was not saved: ' + JSON.stringify(presetA));
 if (presetA.name !== '深夜电台') problems.push('tone preset lost its name: ' + presetA.name);
-if (!presetA.opts.includes('深夜电台')) problems.push('saved preset is not offered in the select: ' + presetA.opts);
-if (!presetA.active) problems.push('a freshly saved preset should read as the one in use: ' + presetA.active);
+if (!presetA.opts.includes('深夜电台')) problems.push('saved preset is not offered in the picker: ' + presetA.opts);
+if (presetA.label !== '深夜电台') problems.push('a freshly saved preset should read as the one in use: ' + presetA.label);
 if (presetA.stored !== 1) problems.push('tone preset did not reach localStorage: ' + presetA.stored);
 // a preset is a way of speaking, not a way of reproducing one take
 if (presetA.hasSeed) problems.push('tone preset should not freeze the random seed');
@@ -300,12 +321,14 @@ if (presetA.hasSeed) problems.push('tone preset should not freeze the random see
 // edit a knob -> the select must fall back to 不套用
 await evaluate(`window.__cosy.getState().setSynthParams({ speed: 1.8 }); true`, true);
 await sleep(300);
-const presetB = await evaluate(`(() => {
-  const sel = document.querySelector('.synth-preset-edit .synth-select');
-  return { active: sel ? sel.value : 'missing', first: sel ? sel.options[0].textContent.trim() : '' };
-})()`);
-if (presetB.active !== '') problems.push('edited tone still claims to be a preset: ' + presetB.active);
-if (presetB.first !== '不套用预设') problems.push('preset select lost its fallback label: ' + presetB.first);
+const presetBLabel = await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn .cs-dd-label')?.textContent.trim() || 'missing'`);
+await evaluate(`document.querySelector('.synth-preset-edit .cs-dd-btn')?.click(); true`, true);
+await sleep(200);
+const presetBFirst = await evaluate(`[...document.querySelectorAll('.synth-preset-edit .cs-dd-pop .cs-dd-opt-txt')].map((o) => o.textContent.trim())[0] || ''`);
+await evaluate(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); true`, true);
+await sleep(120);
+if (presetBLabel !== '不套用预设') problems.push('edited tone still claims to be a preset: ' + presetBLabel);
+if (presetBFirst !== '不套用预设') problems.push('preset picker lost its fallback label: ' + presetBFirst);
 
 // apply it back: chips, free-form line and speed all return
 await evaluate(`(() => {
@@ -321,7 +344,7 @@ const presetC = await evaluate(`(() => {
     chips: st.chips,
     custom: st.customInstruct,
     speed: st.synthParams.speed,
-    active: document.querySelector('.synth-preset-edit .synth-select')?.value || '',
+    active: document.querySelector('.synth-preset-edit .cs-dd-label')?.textContent.trim() || '',
     chipOn: !!document.querySelector('.synth-chips .chip.on'),
   };
 })()`);
@@ -436,7 +459,7 @@ const shapes = await evaluate(`(() => {
     bad: bad.slice(0, 6),
     textarea: r('.synth-textarea'),
     card: r('.synth-card'),
-    field: r('.synth-select'),
+    field: r('.synth-chip-row .cs-dd-btn'),
     chip: r('.synth-chips .chip'),
     action: r('.synth-head .cs-primary'),
   };
