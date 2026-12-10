@@ -249,6 +249,11 @@ async function bootServer(): Promise<boolean> {
       COSYVOICE_USER_DIR: userDir(),
       PYTHONUNBUFFERED: '1',
       PYTHONNOUSERSITE: '1',
+      // stdout is a pipe here, so Python falls back to the ANSI code page
+      // (GBK on zh-CN) and any emoji print in third-party code — ov_cosyvoice
+      // is full of ✅/⌛ — raises UnicodeEncodeError and kills OV inference.
+      // Pin utf-8 with errors=replace so no library can ever crash on a glyph.
+      PYTHONIOENCODING: 'utf-8:replace',
       PYTHONPATH: backend.envPath,
       COSYVOICE_LAZY: readAutoLoad() ? '0' : '1',
       // explicit so the server never has to guess where the IR drop landed
