@@ -402,6 +402,34 @@ function loadSynthParams(): { params: SynthParams; dirty: boolean } {
 
 const initialSynth = loadSynthParams();
 
+// ---- session restore -------------------------------------------------------
+// Reopening the app should feel like coming back to the desk, not a fresh
+// boot: the voice, the draft text and the instruct chips all come back the
+// way the user left them. Same trust posture as the other localStorage files:
+// clamp every field, drop junk, keep going on parse errors.
+const SESSION_KEY = 'cosy-session';
+
+function loadSession(): { voiceId: string; text: string; chips: string[]; customInstruct: string } {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+  } catch {
+    return { voiceId: '', text: '', chips: [], customInstruct: '' };
+  }
+  if (!raw || typeof raw !== 'object') return { voiceId: '', text: '', chips: [], customInstruct: '' };
+  const row = raw as Record<string, unknown>;
+  return {
+    voiceId: typeof row.voiceId === 'string' ? row.voiceId : '',
+    text: typeof row.text === 'string' ? row.text.slice(0, 50000) : '',
+    chips: Array.isArray(row.chips)
+      ? row.chips.filter((c): c is string => typeof c === 'string' && INSTRUCT_CHIPS.some((k) => k.label === c))
+      : [],
+    customInstruct: typeof row.customInstruct === 'string' ? row.customInstruct.slice(0, 500) : '',
+  };
+}
+
+const initialSession = loadSession();
+
 const TONE_KEY = 'cosy-tone-presets';
 const TONE_CAP = 40;
 
@@ -507,12 +535,12 @@ export const useStudio = create<StudioState>((set, get) => ({
   sysInfo: null,
   voices: [],
   hiddenVoices: [],
-  currentVoiceId: '',
+  currentVoiceId: initialSession.voiceId,
   search: '',
 
-  text: '',
-  chips: [],
-  customInstruct: '',
+  text: initialSession.text,
+  chips: initialSession.chips,
+  customInstruct: initialSession.customInstruct,
   synthParams: initialSynth.params,
   synthDirty: initialSynth.dirty,
   tonePresets: loadTonePresets(),
@@ -1148,6 +1176,27 @@ histAudio.addEventListener('error', () => {
   if (histAudio.src) useStudio.setState({ histPlaying: false, histError: '音频解码失败' });
 });
 
+
+// Session restore: whenever the user changes the voice, the draft text or the
+// instruct chips, debounce-write them back so the next launch picks up where
+// this one left off. (bootstrap may also legitimately rewrite currentVoiceId
+// when the previously selected voice is gone — that fallback persists too.)
+let sessionTimer: ReturnType<typeof setTimeout> | null = null;
+useStudio.subscribe((s, prev) => {
+  if (
+    s.currentVoiceId === prev.currentVoiceId && s.text === prev.text
+    && s.chips === prev.chips && s.customInstruct === prev.customInstruct
+  ) return;
+  if (sessionTimer) clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => {
+    const { currentVoiceId, text, chips, customInstruct } = useStudio.getState();
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        voiceId: currentVoiceId, text, chips, customInstruct,
+      }));
+    } catch { /* storage full — in-memory state is still fine */ }
+  }, 300);
+});
 
 // Debug handle for the UI smoke test (and for diagnosing a stuck overlay in the
 // field). Exposing the zustand store is read/write but purely renderer-side.
