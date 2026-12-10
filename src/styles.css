@@ -1228,7 +1228,10 @@
   background: var(--md-outline); display: grid; place-items: center;
   transition: transform var(--dur-medium) var(--ease-spring), width var(--dur-medium) var(--ease-standard), height var(--dur-medium) var(--ease-standard), margin var(--dur-medium) var(--ease-standard), background var(--dur-medium) var(--ease-standard);
 }
-.cs-switch-knob svg { width: 14px; height: 14px; color: var(--md-on-primary); opacity: 0; transition: opacity var(--dur-short) var(--ease-standard); }
+/* `#app svg.lucide` (18px) outranks a plain class rule, so the check mark
+   needs the same prefix to stay at its intended 14px inside the knob. */
+#app .cs-switch-knob svg.lucide { width: 14px; height: 14px; color: var(--md-on-primary); opacity: 0; transition: opacity var(--dur-short) var(--ease-standard); }
+#app .cs-switch.on .cs-switch-knob svg.lucide { color: var(--md-primary); opacity: 1; }
 .cs-switch.on .cs-switch-knob { transform: translateX(20px); width: 24px; height: 24px; margin-top: -12px; left: 4px; background: var(--md-on-primary); }
 .cs-switch.on .cs-switch-knob svg { opacity: 1; color: var(--md-primary); }
 
@@ -1269,8 +1272,11 @@
 }
 .set-row:last-child { border-bottom: none; }
 .set-row-txt { min-width: 0; }
-.set-row b { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.1px; display: block; }
-.set-row span { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); display: block; margin-top: 2px; }
+/* Scope to the text block: a bare `.set-row span` would also hit spans inside
+   the control (e.g. the switch knob) and its margin-top shoves the knob out
+   of the track. */
+.set-row-txt b { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.1px; display: block; }
+.set-row-txt span { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); display: block; margin-top: 2px; }
 .set-row-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
 .set-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 0 20px; align-items: start; }
 

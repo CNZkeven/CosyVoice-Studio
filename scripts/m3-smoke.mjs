@@ -542,10 +542,43 @@ const settings = await evaluate(`(() => ({
   radios: document.querySelectorAll('.set-mode').length,
   sysRows: document.querySelectorAll('.sys-row').length,
   envCards: document.querySelectorAll('.st-env-card').length,
+  // regression: a bare ".set-row span { margin-top: 2px }" once outranked the
+  // knob rule and shoved the off-state handle out of the track bottom.
+  // The live switch may be on, so clone one into the off state for measuring.
+  knobMargin: (() => {
+    const src = document.querySelector('.set-row .cs-switch');
+    if (!src) return 'missing';
+    const c = src.cloneNode(true);
+    c.classList.remove('on');
+    c.style.visibility = 'hidden';
+    src.after(c);
+    const k = c.querySelector('.cs-switch-knob');
+    const m = getComputedStyle(k).marginTop;
+    c.remove();
+    return m;
+  })(),
+  knobDy: (() => {
+    const src = document.querySelector('.set-row .cs-switch');
+    if (!src) return -1;
+    const c = src.cloneNode(true);
+    c.classList.remove('on');
+    c.style.visibility = 'hidden';
+    src.after(c);
+    const k = c.querySelector('.cs-switch-knob');
+    const t = c.getBoundingClientRect();
+    const r = k.getBoundingClientRect();
+    const dy = +(r.y - t.y).toFixed(2);
+    c.remove();
+    return dy;
+  })(),
+  knobCheckW: (() => { const s = document.querySelector('.cs-switch.on .cs-switch-knob svg'); return s ? Math.round(s.getBoundingClientRect().width) : 0; })(),
 }))()`);
 if (settings.groups[0] !== '推理服务') problems.push('settings does not lead with service status: ' + settings.groups);
 if (settings.radios < 5) problems.push('device/keep-mode radio rows missing: ' + settings.radios);
 if (settings.sysRows < 10) problems.push('system info rows missing: ' + settings.sysRows);
+if (settings.knobMargin !== '-8px') problems.push('off-state switch knob margin-top was overridden (a container span rule is leaking): ' + settings.knobMargin);
+if (settings.knobDy < 6 || settings.knobDy > 10) problems.push('off-state switch knob is not vertically centered in its track: ' + settings.knobDy);
+if (settings.knobCheckW !== 0 && settings.knobCheckW !== 14) problems.push('switch check mark should be 14px, #app svg.lucide must not win: ' + settings.knobCheckW);
 shots.push(await shot('35-m3-settings.png'));
 
 // history page
