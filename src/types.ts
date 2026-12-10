@@ -34,7 +34,7 @@ export interface HistoryItem {
 
 export type GenStatus = 'idle' | 'generating' | 'playing';
 
-export type InstallKind = 'env-gpu' | 'env-cpu' | 'models';
+export type InstallKind = 'env-gpu' | 'env-cpu' | 'models' | 'app-update';
 
 export interface InstallProgress {
   kind: InstallKind;
@@ -142,11 +142,21 @@ export interface WindowStudio {
     }>;
     onProgress(cb: (p: DlProgress) => void): void;
   };
-  gpu(): Promise<{ name: string; cuda: boolean; vramMb: number }>;
+  gpu(): Promise<{
+    name: string; cuda: boolean; vramMb: number;
+    adapters: { name: string; vramMb: number; virtual: boolean }[];
+  }>;
+  updater: {
+    check(): Promise<{
+      ok: boolean; message?: string;
+      current?: string; latest?: string; file?: string; size?: number; notes?: string;
+      updateAvailable?: boolean;
+    }>;
+  };
   disk(target?: string): Promise<{ ok: boolean; free: number; total: number; message?: string }>;
 }
 
-export type DlJob = 'models' | 'env-gpu' | 'ov';
+export type DlJob = 'models' | 'env-gpu' | 'ov' | 'app-update';
 export type ModelVariant = 'lite' | 'full' | 'ov';
 
 export type DlPhase = 'listing' | 'download' | 'verify' | 'extract' | 'done' | 'error' | 'paused';

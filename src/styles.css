@@ -379,17 +379,17 @@
   }
 }
 @media (max-height: 745px) {
-  /* Below this height seven labelled rows cannot fit at any tile size that
+  /* Below this height eight labelled rows cannot fit at any tile size that
      still reads as a squircle, so the rail goes icon-only (tooltips keep the
-     names, aria-label keeps it announced). */
+     names, aria-label keeps it announced). Paddings are also tightened to the
+     minimum: 8 × (2 + 58 + 2) + gaps + padding ≈ 508px at a 660px window. */
   .cs-side {
-    /* 7 × (4 + 58 + 4) + gaps + padding ≈ 478px */
     --rail-icon: 24px;
     --rail-gap: 0px;
-    --rail-pad-y: 4px;
-    --rail-pad-b: 4px;
-    --rail-gutter: 4px;
-    padding: 6px 0;
+    --rail-pad-y: 2px;
+    --rail-pad-b: 2px;
+    --rail-gutter: 2px;
+    padding: 4px 0;
   }
   .cs-nav-label { display: none; }
 }

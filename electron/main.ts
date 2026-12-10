@@ -3,7 +3,7 @@ import { spawn, ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
-import { RepoDownloader, listRepo, variantBytes, cleanPartials, DlProgress, RepoKind, ModelVariant } from './downloader';
+import { RepoDownloader, listRepo, variantBytes, cleanPartials, fetchRepoJson, DlProgress, RepoKind, ModelVariant } from './downloader';
 
 const IS_DEV = !!process.env.VITE_DEV;
 
@@ -527,27 +527,40 @@ const OPEN_FOLDERS: Record<string, () => string> = {
 // Wizard prerequisites: which GPU is present (drives the "GPU 加速包" offer)
 // and how much room the model download has to live in. Both are cached: the
 // GPU probe spawns a shell, which is far too slow to run per render.
-let gpuProbe: { at: number; name: string; cuda: boolean; vramMb: number } | null = null;
+let gpuProbe: { at: number; name: string; cuda: boolean; vramMb: number; adapters: { name: string; vramMb: number; virtual: boolean }[] } | null = null;
 
-function probeGpu(): { name: string; cuda: boolean; vramMb: number } {
+// Remote-play / streaming tools install "virtual display adapters" that WMI
+// lists like a real GPU (sometimes even first). Picking -First 1 once showed
+// "GameViewer Virtual Display Adapter" as the user's graphics card, so every
+// consumer now gets a filtered view and the raw list for display purposes.
+const VIRTUAL_GPU_RE = /virtual|indirect|display\s*adapter\s*$|parsec|sunshine|gameviewer|todesk|duet|spacedesk|idd/i;
+
+function probeGpu(): { name: string; cuda: boolean; vramMb: number; adapters: { name: string; vramMb: number; virtual: boolean }[] } {
   if (gpuProbe && Date.now() - gpuProbe.at < 60_000) return gpuProbe;
-  let name = '';
-  let vramMb = 0;
+  let adapters: { name: string; vramMb: number; virtual: boolean }[] = [];
   try {
     const out = require('node:child_process').execFileSync(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command',
-        'Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress'],
+        '(Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM | ConvertTo-Json -Compress)'],
       { encoding: 'utf8', timeout: 6000, windowsHide: true },
     ).trim();
     if (out) {
-      const j = JSON.parse(out);
-      name = String(j.Name || '');
-      vramMb = Math.round(Number(j.AdapterRAM || 0) / 1048576);
+      const list = Array.isArray(JSON.parse(out)) ? JSON.parse(out) : [JSON.parse(out)];
+      adapters = list.map((j: { Name?: string; AdapterRAM?: number }) => ({
+        name: String(j.Name || '').trim(),
+        vramMb: Math.round(Number(j.AdapterRAM || 0) / 1048576),
+        virtual: VIRTUAL_GPU_RE.test(String(j.Name || '')),
+      })).filter((a: { name: string }) => a.name);
     }
   } catch { /* no WMI / locked down: report unknown */ }
+  // prefer the first real adapter; a machine whose only "GPU" is virtual still
+  // gets a name instead of silently falling back to nothing
+  const real = adapters.filter((a) => !a.virtual);
+  const pick = real.find((a) => /nvidia|radeon|arc|intel|amd/i.test(a.name)) || real[0] || adapters[0];
+  const name = pick?.name || '';
   const cuda = /nvidia/i.test(name);
-  gpuProbe = { at: Date.now(), name, cuda, vramMb };
+  gpuProbe = { at: Date.now(), name, cuda, vramMb: pick?.vramMb || 0, adapters };
   return gpuProbe;
 }
 
@@ -1071,7 +1084,50 @@ ipcMain.handle('dl:plan', async (_e, opts?: { refresh?: boolean }) => {
   }
 });
 
-ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov'; variant?: ModelVariant }) => {
+// ---- App update ------------------------------------------------------------
+// The installer and a tiny manifest live in the same ModelScope repo as the
+// env archive. latest.json: { version, file, size?, notes? }. Hosting there
+// keeps the whole update path China-direct and auth-free, like the downloads
+// above. A failed check must never block the page: everything degrades to a
+// message the renderer can show.
+
+type UpdateManifest = { version: string; file: string; size?: number; notes?: string };
+
+function cmpVersions(a: string, b: string): number {
+  const pa = a.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = b.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+async function readUpdateManifest(): Promise<{
+  ok: boolean; message?: string;
+  current?: string; latest?: string; file?: string; size?: number; notes?: string;
+  updateAvailable?: boolean;
+}> {
+  const current = app.getVersion();
+  try {
+    const m: UpdateManifest = await fetchRepoJson('models', ENV_REPO, 'latest.json');
+    if (!m || typeof m.version !== 'string' || typeof m.file !== 'string') {
+      return { ok: false, message: '版本清单格式不对（latest.json）', current };
+    }
+    const updateAvailable = cmpVersions(m.version, current) > 0;
+    return {
+      ok: true, current, latest: m.version, file: m.file,
+      size: Number(m.size) || 0, notes: m.notes || '',
+      updateAvailable,
+    };
+  } catch (e) {
+    return { ok: false, message: `检查更新失败：${(e as Error).message}`, current };
+  }
+}
+
+ipcMain.handle('updater:check', () => readUpdateManifest());
+
+ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov' | 'app-update'; variant?: ModelVariant }) => {
   if (dlJob?.isRunning) return { ok: false, message: '已有下载任务在进行' };
   const job = opts?.job;
   if (job === 'models') {
@@ -1120,6 +1176,33 @@ ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov'; 
       void restartServer();
     }
     return res;
+  }
+  if (job === 'app-update') {
+    // The manifest was already validated by updater:check; re-read it here so a
+    // stale renderer cannot push an arbitrary exe from a changed repo state.
+    const m = await readUpdateManifest();
+    if (!m.ok || !m.updateAvailable) return { ok: false, message: m.message || '没有可用的新版本' };
+    const dlDir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'app-update');
+    dlJob = new RepoDownloader(
+      { job: 'app-update', kind: 'models' as RepoKind, repo: ENV_REPO, dest: dlDir, only: [m.file!] },
+      sendDl,
+    );
+    const r = await dlJob.run();
+    if (!r.ok) return r;
+    sendDl({
+      job: 'app-update', phase: 'extract', percent: 100, doneBytes: 0, totalBytes: 0,
+      speed: 0, etaSec: 0, file: m.file!, fileIndex: 1, fileCount: 1, message: '正在启动安装程序',
+    });
+    // NSIS /S runs the whole uninstall+install silently; the old app must be
+    // gone before the installer copies files, so quit right after launching it.
+    const setup = path.join(dlDir, m.file!);
+    const child = spawn(setup, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    setTimeout(() => {
+      quitting = true;
+      app.quit();
+    }, 1500);
+    return { ok: true, message: '安装程序已启动，应用即将退出并自动更新' };
   }
   return { ok: false, message: '未知的下载任务' };
 });

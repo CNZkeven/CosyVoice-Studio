@@ -6,13 +6,13 @@ export interface ArchiveCheck {
   expected: string;
 }
 
-const PATTERNS: Record<InstallKind, RegExp> = {
+const PATTERNS: Partial<Record<InstallKind, RegExp>> = {
   'env-gpu': /^CosyVoice_Env_GPU_[\w.\-]+\.(7z|zip)$/i,
   'env-cpu': /^CosyVoice_Env_CPU_[\w.\-]+\.(7z|zip)$/i,
   models: /^CosyVoice_Models_[\w.\-]+\.(7z|zip)$/i,
 };
 
-const EXPECT_LABEL: Record<InstallKind, string> = {
+const EXPECT_LABEL: Partial<Record<InstallKind, string>> = {
   'env-gpu': 'CosyVoice_Env_GPU_<版本>.7z',
   'env-cpu': 'CosyVoice_Env_CPU_<版本>.7z',
   models: 'CosyVoice_Models_<版本>.7z',
@@ -29,5 +29,8 @@ export function fileNameOf(p: string): string {
  */
 export function checkArchiveName(archivePath: string, kind: InstallKind): ArchiveCheck {
   const name = fileNameOf(archivePath);
-  return { ok: PATTERNS[kind].test(name), name, expected: EXPECT_LABEL[kind] };
+  // 'app-update' has no hand-picked archive path, so an unknown kind counts as
+  // non-standard and goes through the explicit confirm instead of crashing.
+  const ok = PATTERNS[kind]?.test(name) ?? false;
+  return { ok, name, expected: EXPECT_LABEL[kind] ?? fileNameOf(archivePath) };
 }

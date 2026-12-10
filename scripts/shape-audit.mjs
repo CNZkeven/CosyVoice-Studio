@@ -87,7 +87,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 940, dev
 await send('Page.navigate', { url: PAGE_URL });
 await sleep(2600);
 
-const VIEWS = ['square', 'synth', 'stream', 'clone', 'history', 'settings', 'about'];
+const VIEWS = ['square', 'synth', 'stream', 'clone', 'history', 'downloads', 'settings', 'about'];
 const report = {};
 const problems = [];
 

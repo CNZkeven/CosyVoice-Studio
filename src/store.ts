@@ -6,7 +6,7 @@ import * as api from './api';
 import { StreamPlayer } from './audio';
 import { idbPut, idbGet, idbDel, idbClear } from './idb';
 
-type View = 'square' | 'synth' | 'stream' | 'clone' | 'history' | 'settings' | 'about';
+type View = 'square' | 'synth' | 'stream' | 'clone' | 'history' | 'downloads' | 'settings' | 'about';
 
 const SAMPLE_RATE = 24000;
 const WAVE_BARS = 48;

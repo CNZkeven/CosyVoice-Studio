@@ -9,6 +9,7 @@ import { BottomBar } from './components/BottomBar';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { ClonePage } from './components/ClonePage';
 import { HistoryPage } from './components/HistoryPage';
+import { DownloadsPage } from './components/DownloadsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { AboutPage } from './components/AboutPage';
 import { AppDialogHost, InstallOverlay } from './components/InstallOverlay';
@@ -87,6 +88,7 @@ export default function App() {
           {view === 'settings' && <SettingsPage />}
           {view === 'about' && <AboutPage />}
           {view === 'history' && <HistoryPage />}
+          {view === 'downloads' && <DownloadsPage />}
         </main>
         <HistoryDrawer />
       </div>

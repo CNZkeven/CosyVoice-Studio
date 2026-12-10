@@ -123,8 +123,19 @@ function getJson(url: string): Promise<any> {
   });
 }
 
-/** Recursively list blobs of a repo folder (trees are walked, not returned). */
-export async function listRepo(
+/**
+ * Fetch a small JSON file straight through the resolve endpoint (no listing,
+ * no checksum bookkeeping) — used for the app-update manifest `latest.json`.
+ */
+export async function fetchRepoJson(kind: RepoKind, repo: string, file: string, revision = 'master'): Promise<any> {
+  const url =
+    `${RESOLVE}/${kind}/${repo}/resolve/` +
+    `${encodeURIComponent(revision)}/` +
+    file.split('/').map(encodeURIComponent).join('/');
+  return getJson(url);
+}
+
+/** Recursively list blobs of a repo folder (trees are walked, not returned). */export async function listRepo(
   kind: RepoKind,
   repo: string,
   revision = 'master',

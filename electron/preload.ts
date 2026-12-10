@@ -90,7 +90,7 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.invoke('dl:plan', { refresh }) as Promise<{
         ok: boolean; files?: number; lite?: number; full?: number; ov?: number; message?: string;
       }>,
-    start: (job: 'models' | 'env-gpu' | 'ov', variant?: 'lite' | 'full' | 'ov') =>
+    start: (job: 'models' | 'env-gpu' | 'ov' | 'app-update', variant?: 'lite' | 'full' | 'ov') =>
       ipcRenderer.invoke('dl:start', { job, variant }) as Promise<{ ok: boolean; message: string; dir?: string }>,
     pause: () => ipcRenderer.invoke('dl:pause') as Promise<{ ok: boolean }>,
     cancel: (clean?: boolean) => ipcRenderer.invoke('dl:cancel', { clean }) as Promise<{ ok: boolean }>,
@@ -108,7 +108,18 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.on('dl:progress', (_e, p) => cb(p));
     },
   },
-  gpu: () => ipcRenderer.invoke('app:gpu') as Promise<{ name: string; cuda: boolean; vramMb: number }>,
+  gpu: () => ipcRenderer.invoke('app:gpu') as Promise<{
+    name: string; cuda: boolean; vramMb: number;
+    adapters: { name: string; vramMb: number; virtual: boolean }[];
+  }>,
+  updater: {
+    check: () =>
+      ipcRenderer.invoke('updater:check') as Promise<{
+        ok: boolean; message?: string;
+        current?: string; latest?: string; file?: string; size?: number; notes?: string;
+        updateAvailable?: boolean;
+      }>,
+  },
   disk: (target?: string) =>
     ipcRenderer.invoke('app:disk', target) as Promise<{ ok: boolean; free: number; total: number; message?: string }>,
 });
