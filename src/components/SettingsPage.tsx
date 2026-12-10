@@ -242,7 +242,7 @@ export function SettingsPage() {
 
   const DEVICE_DESC: Record<string, string> = {
     auto: '有 GPU 就用 GPU，没有则回退 CPU',
-    cpu: '不依赖显卡，速度较慢（RTF 明显升高）',
+    cpu: '不依赖显卡，速度较慢',
   };
 
   return (
@@ -367,10 +367,10 @@ export function SettingsPage() {
         </div>
         <div className="set-card">
           <div className="set-sub">
-            推理引擎 · PyTorch 用独显最快；OpenVINO 改用核显，独显可以完全让给游戏
+            推理引擎 · 按你的硬件选择推理后端
             <HelpTip
               label="推理引擎：查看说明"
-              text="OpenVINO 需要先下载一份转换好的模型（约 2.7 GB）。切换引擎会重新加载模型，需要十几秒。核显推理比独显慢约 4–5 倍，但不会抢占独显和显存。"
+              text="PyTorch 在有独显（N 卡 / 部分 A 卡）时自动用独显加速，速度最快；OpenVINO 改用核显或 CPU，不占用独显——打游戏时推荐。OpenVINO 需要先下载一份转换好的模型（约 2.7 GB）；切换引擎会重新加载模型，需要十几秒。核显推理比独显慢约 4–5 倍。"
             />
           </div>
           <div className="set-modes" role="radiogroup" aria-label="推理引擎">
@@ -414,7 +414,11 @@ export function SettingsPage() {
           {engine === 'torch' && (
             <>
               <div className="set-sub">
-                FP16 半精度 · RTX 4070 实测反而慢 7%（0.5B 模型瓶颈在调度而非算力），默认关闭
+                FP16 半精度 · 默认关闭
+                <HelpTip
+                  label="FP16 半精度：查看说明"
+                  text="0.5B 的小模型瓶颈在调度而非算力，实测开 FP16 反而慢约 7%，所以默认关闭；切换时需要重新加载模型（十几秒）。"
+                />
               </div>
               <div className="set-modes">
                 <button

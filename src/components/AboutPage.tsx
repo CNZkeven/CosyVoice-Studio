@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useStudio } from '../store';
 import { baseUrl } from '../api';
+import { HelpTip } from './HelpTip';
 import type { AppInfo } from '../types';
 
 const GITHUB = 'https://github.com/yuukisnow1208';
@@ -168,6 +169,10 @@ export function AboutPage() {
           <div className="about-card-head">
             <span className="about-card-icon"><Cpu size={18} /></span>
             <b>版本与运行时</b>
+            <HelpTip
+              label="版本与运行时：查看说明"
+              text="Python / PyTorch / CUDA 等推理环境版本在「设置 → 本机环境」里单独列出。"
+            />
           </div>
           <div className="about-rows">
             <Row label="应用版本" value={`${info?.version || '—'} · ${channel}`} />
@@ -195,13 +200,16 @@ export function AboutPage() {
               />
             )}
           </div>
-          <p className="about-note">Python / PyTorch / CUDA 等推理环境版本在「设置 → 本机环境」里单独列出。</p>
         </section>
 
         <section className="about-card">
           <div className="about-card-head">
             <span className="about-card-icon"><UserRound size={18} /></span>
             <b>开发者与反馈</b>
+            <HelpTip
+              label="开发者与反馈：查看说明"
+              text="应用按 Apache-2.0 发布；上游 CosyVoice3 的代码与模型权重另有其许可，见「开源致谢」。提交反馈时请带上「设置 → 本机环境」里的版本信息。"
+            />
           </div>
           <div className="about-rows">
             <Row label="开发者" value="Yuukisnow" />
@@ -227,13 +235,16 @@ export function AboutPage() {
               )}
             />
           </div>
-          <p className="about-note">应用按 Apache-2.0 发布；上游 CosyVoice3 的代码与模型权重另有其许可，见右侧致谢。</p>
         </section>
 
         <section className="about-card">
           <div className="about-card-head">
             <span className="about-card-icon"><Database size={18} /></span>
             <b>数据与本机服务</b>
+            <HelpTip
+              label="数据与本机服务：查看说明"
+              text={`开启局域网监听后，同一网络下的设备可用上面的服务地址访问，本机始终可用 http://127.0.0.1:${servicePort}。删除用户数据目录会同时清掉自定义音色与合成历史；音频缓存可以在设置页单独清理。`}
+            />
           </div>
           <div className="about-rows">
             <Row
@@ -303,18 +314,16 @@ export function AboutPage() {
               />
             )}
           </div>
-          {lanMode && (
-            <p className="about-note">
-              已开启局域网监听，同一网络下的设备可用上面的地址访问；本机仍可用 http://127.0.0.1:{servicePort}。
-            </p>
-          )}
-          <p className="about-note">删除用户数据目录会同时清掉自定义音色与合成历史；音频缓存可以在设置页单独清理。</p>
         </section>
 
         <section className="about-card">
           <div className="about-card-head">
             <span className="about-card-icon"><BookOpen size={18} /></span>
             <b>开源致谢</b>
+            <HelpTip
+              label="开源致谢：查看说明"
+              text="CosyVoice3 的模型与推理代码版权归 FunAudioLLM 及上游作者所有；本应用是独立客户端，与上游无隶属关系。"
+            />
           </div>
           <div className="about-rows">
             <Row label="CosyVoice3" value="FunAudioLLM · Apache-2.0" actions={(
@@ -336,7 +345,6 @@ export function AboutPage() {
               <button className="about-link" onClick={() => void openLink(ZUSTAND)}><ExternalLink size={14} />仓库</button>
             )} />
           </div>
-          <p className="about-note">CosyVoice3 的模型与推理代码版权归 FunAudioLLM 及上游作者所有；本应用是独立客户端，与上游无隶属关系。</p>
         </section>
       </div>
 

@@ -1,22 +1,19 @@
-fix(env): 过期 CPU 环境不再遮蔽内置 OpenVINO 运行时
+refactor(ui): 设置/详情页注释复查 + 收进标题旁问号
 
-0.3.42 装完后设置页仍显示「未安装 OpenVINO 运行时」：resolveBackend()
-只要发现 %LOCALAPPDATA%\CosyVoiceStudio\env-cpu\python\python.exe 就用它，
-不检查版本。早期下载的 CPU 环境（连 env-meta.json 都没有，readEnvVersion
-按 legacy 记 1 < 2）里没有 openvino 包，import 失败 -> 三个 OV 档全部
-不可用；内置 backend-cpu（带 OV + 核显插件）永远轮不到。
+用户反馈：注释小字有片面表述（PyTorch 提示特指 NVIDIA / RTX 4070，
+但用户可能是 CPU 或 A 卡），且两页注释太密。
 
-- resolveBackend(): 已下载 CPU 环境的 env_version < EXPECTED_ENV_VERSION
-  时跳过，落到内置 backend-cpu；GPU 环境维持原样（过期也能跑 CUDA torch，
-  UI 已有「请重新安装」提示，回退内置反而会静默丢 CUDA）
-- backend:status 增加 cpuDownloaded；设置页 CPU 卡片对旧下载环境显示
-  「已自动改用内置 + 可卸载释放约 1 GB」并提供卸载按钮（原先内置模式下
-  按钮被隐藏，旧环境清不掉）
+设置页：
+- FP16 小标题去掉「RTX 4070 实测反而慢 7%」字面，改「FP16 半精度 ·
+  默认关闭」+ HelpTip（数据进弹层，不再冒充普适结论）
+- 推理引擎小标题改「按你的硬件选择推理后端」，HelpTip 补 N 卡/A 卡说明
+- 设备 CPU 描述去掉行话 RTF
+- 引擎行提示本身在后端按硬件自适应（CosyVoice aa76310）
 
-顺带：把测试用 IR（ov-npu-test/model，2.66 GB）挪到应用约定的 sibling
-位置 pretrained_models/Fun-CosyVoice3-0.5B-2512-ov，ov_model_dir() 可命中。
+详情页：四条 about-note 长段落全部收进对应卡片标题旁的 HelpTip
+（许可归属、局域网监听与数据删除警示、致谢版权、推理环境版本指引）。
 
-验证：tsc 干净；verify-asar/verify-ipc 全过；0.3.43 静默覆盖安装 91s；
-用安装后的内置环境手工起后端，/api/settings 返回
-torch/ov-igpu/ov-cpu available=True，ov-npu 如实报「未检测到 NPU」
-（内置裁剪版不含 NPU 编译器，属预期）。
+验证：tsc 干净；vite build + m3-smoke problems=[]；shape-audit clean；
+verify-asar/verify-ipc 全过；截图核对详情页四卡标题均有问号、
+FP16/推理引擎弹层内容正确；0.3.44 静默覆盖安装 105s；包内环境实测
+/api/settings 引擎提示按硬件输出（本机 torch 显示「没有可用独显」）。
