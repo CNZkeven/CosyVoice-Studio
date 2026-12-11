@@ -1,5 +1,5 @@
 /**
- * Shared contract for the cloud features (0.3.64):
+ * Shared contract for the cloud features (0.4.0):
  *   - AI 润色: DeepSeek rewrites the TTS script with engine-specific markup
  *   - cloud TTS: Volcengine Doubao Seed-TTS 3.0 and Alibaba Bailian Qwen-Audio-TTS
  *

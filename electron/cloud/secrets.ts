@@ -1,4 +1,4 @@
-// Encrypted secret store for the cloud features (0.3.64).
+// Encrypted secret store for the cloud features (0.4.0).
 //
 // The store is deliberately Electron-free: it takes a `Cipher` so the tests can
 // use a reversible fake. `electronCipher()` wraps safeStorage and is imported

@@ -1,4 +1,4 @@
-// Independent protocol mock for the cloud features (0.3.64).
+// Independent protocol mock for the cloud features (0.4.0).
 //
 // Built ONLY from the protocol research (pm/research/deepseek.md,
 // volcengine-tts.md, aliyun-tts.md) and electron/cloud/contract.ts / core.ts.
