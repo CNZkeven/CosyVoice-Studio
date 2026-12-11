@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('studio', {
     },
   },
   backend: {
-    status: () => ipcRenderer.invoke('backend:status') as Promise<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean }>,
+    status: () => ipcRenderer.invoke('backend:status') as Promise<{ installed: boolean; dir: string; envKind: 'gpu' | 'cpu' | 'none'; envDir: string; gpuInstalled: boolean; cpuInstalled: boolean; cpuBundled?: boolean; cpuDownloaded?: boolean; gpuCompatible: boolean; cpuCompatible: boolean; autoLoad: boolean }>,
     install: (archivePath: string, kind: 'gpu' | 'cpu') =>
       ipcRenderer.invoke('backend:install', archivePath, kind) as Promise<{ ok: boolean; message: string; dir?: string }>,
     uninstall: (kind: 'gpu' | 'cpu') =>
@@ -91,7 +91,7 @@ contextBridge.exposeInMainWorld('studio', {
       ipcRenderer.invoke('dl:plan', { refresh }) as Promise<{
         ok: boolean; files?: number; lite?: number; full?: number; ov?: number; message?: string;
       }>,
-    start: (job: 'models' | 'env-gpu' | 'ov' | 'app-update', variant?: 'lite' | 'full' | 'ov') =>
+    start: (job: 'models' | 'env-gpu' | 'env-cpu' | 'ov' | 'app-update', variant?: 'lite' | 'full' | 'ov') =>
       ipcRenderer.invoke('dl:start', { job, variant }) as Promise<{ ok: boolean; message: string; dir?: string }>,
     pause: () => ipcRenderer.invoke('dl:pause') as Promise<{ ok: boolean }>,
     cancel: (clean?: boolean) => ipcRenderer.invoke('dl:cancel', { clean }) as Promise<{ ok: boolean }>,

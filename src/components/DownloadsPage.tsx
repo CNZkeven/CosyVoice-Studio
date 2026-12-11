@@ -147,7 +147,7 @@ export function DownloadsPage() {
       const r = await window.studio?.backend.uninstall(kind);
       const st = await window.studio?.backend.status();
       if (st) setBackendStatus(st);
-      showDialog({ tone: 'ok', title: '已卸载', message: `${label}已移除。后端服务已停止，重新安装后可再次连接。` });
+      showDialog({ tone: 'ok', title: '已卸载', message: `${label}已移除。后端服务已停止，需要时可在本页重新下载或安装。` });
     } finally {
       setBackendBusy(false);
     }
@@ -169,6 +169,25 @@ export function DownloadsPage() {
     const st = await b.backend.status();
     if (st) setBackendStatus(st);
     setRestartHint('GPU 推理环境已安装，重启应用后启用新环境。');
+    setBackendBusy(false);
+  };
+
+  const downloadEnvCpu = async () => {
+    const b = typeof window !== 'undefined' ? window.studio : undefined;
+    if (!b?.dl || backendBusy) return;
+    setBackendBusy(true);
+    beginInstall({ kind: 'env-cpu', title: '正在下载 CPU 推理环境', subtitle: 'CosyVoice_Env_CPU.7z · 约 210 MB · 来自 ModelScope' });
+    const r = await b.dl.start('env-cpu');
+    if (!r.ok) {
+      clearInstall();
+      setBackendBusy(false);
+      showDialog({ tone: 'error', title: 'CPU 环境包下载失败', message: r.message || '未知错误' });
+      return;
+    }
+    clearInstall();
+    const st = await b.backend.status();
+    if (st) setBackendStatus(st);
+    setRestartHint('CPU 推理环境已安装，重启应用后启用新环境。');
     setBackendBusy(false);
   };
 
@@ -286,7 +305,7 @@ export function DownloadsPage() {
           下载管理
           <HelpTip
             label="下载管理：查看说明"
-            text="应用会从网上获取的东西都在这里：软件新版本、GPU 推理环境、模型权重与 OpenVINO 模型。全部来自 ModelScope，国内直连、支持断点续传。"
+            text="应用会从网上获取的东西都在这里：软件新版本、CPU / GPU 推理环境、模型权重与 OpenVINO 模型。全部来自 ModelScope，国内直连、支持断点续传。"
           />
         </h1>
       </div>
@@ -407,20 +426,35 @@ export function DownloadsPage() {
               <div className="st-env-head">
                 <b>CPU 推理环境</b>
                 <span className={`st-env-badge ${backendStatus?.cpuInstalled ? 'ok' : ''}`}>
-                  {backendStatus?.cpuBundled ? '已内置' : backendStatus?.cpuInstalled ? '已安装' : '未安装'}
+                  {backendStatus?.cpuDownloaded ? '已安装'
+                    : backendStatus?.cpuBundled ? '已内置'
+                    : backendStatus?.cpuInstalled ? '已安装' : '未安装'}
                 </span>
               </div>
-              <p>{backendStatus?.cpuBundled ? '随安装包提供，无需额外下载 · 无显卡也能跑，速度约为实时的 1/3' : 'CosyVoice_Env_CPU_*.7z · 约 1 GB · 无显卡也能跑，速度较慢'}</p>
+              <p>{backendStatus?.cpuBundled && !backendStatus?.cpuDownloaded
+                ? '随旧版安装包内置，无需下载 · 0.3.62 起改为在线下载，可随时卸载'
+                : 'CosyVoice_Env_CPU.7z · 约 210 MB · 无显卡也能跑，速度约为实时的 1/3'}</p>
               {backendStatus && !backendStatus.cpuCompatible && (
                 <p className="st-test fail">
-                  检测到旧版 CPU 环境（无 OpenVINO），已自动改用内置环境；可卸载旧环境释放约 1 GB
+                  检测到旧版 CPU 环境，与应用不兼容，请重新下载环境包
                 </p>
               )}
-              {backendStatus?.cpuDownloaded && (
+              {backendStatus?.cpuDownloaded ? (
                 <button className="cs-ghost sm" disabled={backendBusy}
                   onClick={() => void uninstallEnv('cpu')}>
-                  卸载旧环境
+                  卸载
                 </button>
+              ) : (
+                <div className="st-env-btns">
+                  <button className="cs-tonal sm" disabled={backendBusy}
+                    onClick={() => void downloadEnvCpu()}>
+                    <CloudDownload size={18} />在线下载
+                  </button>
+                  <button className="cs-ghost sm" disabled={backendBusy}
+                    onClick={() => void installEnv('cpu')}>
+                    选择环境包并安装
+                  </button>
+                </div>
               )}
             </div>
           </div>

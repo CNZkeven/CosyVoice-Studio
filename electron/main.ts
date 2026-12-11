@@ -81,12 +81,13 @@ function resolveBackend(): { code: string; python: string; envPath: string; kind
   }
   const cpu = cpuEnvDir();
   // a downloaded CPU env older than EXPECTED_ENV_VERSION predates the bundled
-  // OpenVINO runtime; the installer copy is strictly newer, so skip the stale one
+  // OpenVINO runtime; a fresh download is strictly newer, so skip the stale one
   if (fs.existsSync(path.join(cpu, 'python', 'python.exe')) && envVersionAt(cpu) >= EXPECTED_ENV_VERSION) {
     return { code: codeDir(), python: path.join(cpu, 'python', 'python.exe'), envPath: path.join(cpu, 'site-packages'), kind: 'cpu' };
   }
-  // the installer now carries a CPU env, so a fresh machine can talk to the
-  // backend before anything is downloaded (that is what makes the wizard work)
+  // installs made before 0.3.62 still carry a CPU env inside resources; newer
+  // installers do not (it moved to the ModelScope download), so this is a
+  // compatibility fallback only
   const bundled = bundledCpuEnvDir();
   if (fs.existsSync(path.join(bundled, 'python', 'python.exe'))) {
     return { code: codeDir(), python: path.join(bundled, 'python', 'python.exe'), envPath: path.join(bundled, 'site-packages'), kind: 'cpu' };
@@ -184,7 +185,7 @@ async function bootServer(): Promise<boolean> {
   const backend = resolveBackend();
   if (!backend) {
     console.error('[main] no backend code/env found');
-    lastBackendError = '未检测到推理环境，请到设置页安装环境包';
+    lastBackendError = '未检测到推理环境，请到「下载管理」页下载 CPU 或 GPU 环境包';
     serverAlive = false;
     setPhase('error', lastBackendError);
     return false;
@@ -847,8 +848,9 @@ ipcMain.handle('backend:status', () => {
   const la = process.env.LOCALAPPDATA || '';
   const gpuInstalled = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-gpu', 'python', 'python.exe'));
   const userCpu = fs.existsSync(path.join(la, 'CosyVoiceStudio', 'env-cpu', 'python', 'python.exe'));
-  // the installer ships a CPU env now; treat it as installed so the settings
-  // page does not ask a fresh machine to import a 265 MB archive by hand
+  // CPU env is a download now; installs made before 0.3.62 still carry the
+  // bundled copy in resources — keep reporting it so their download page does
+  // not claim "未安装" while the app is actually running fine.
   const cpuBundled = fs.existsSync(path.join(bundledCpuEnvDir(), 'python', 'python.exe'));
   const cpuInstalled = userCpu || cpuBundled;
   const gpuVer = gpuInstalled ? readEnvVersion('gpu') : 0;
@@ -860,8 +862,8 @@ ipcMain.handle('backend:status', () => {
     envDir: b?.envPath || '',
     gpuInstalled, cpuInstalled, cpuBundled, cpuDownloaded: userCpu,
     gpuCompatible: !gpuInstalled || gpuVer >= EXPECTED_ENV_VERSION,
-    // only a *downloaded* CPU env can be stale — the bundled copy ships with
-    // this exact build, so it can never be incompatible
+    // only a *downloaded* CPU env can be stale — a bundled copy shipped with
+    // the build itself, so it can never be incompatible
     cpuCompatible: !userCpu || cpuVer >= EXPECTED_ENV_VERSION,
     autoLoad: readAutoLoad(),
   };
@@ -1067,6 +1069,9 @@ const MODEL_DIR_NAME = process.env.COSYVOICE_MODEL_NAME || 'Fun-CosyVoice3-0.5B-
 // so one downloader covers both jobs. Override with COSYVOICE_ENV_REPO.
 const ENV_REPO = process.env.COSYVOICE_ENV_REPO ?? 'yuukisnow/cosyvoice-studio-env';
 const ENV_ARCHIVE = process.env.COSYVOICE_ENV_ARCHIVE || 'CosyVoice_Env_GPU.7z';
+// The CPU env used to ship inside the installer (resources/backend-cpu); it now
+// lives in the same ModelScope repo under a fixed name, like the GPU drop.
+const ENV_ARCHIVE_CPU = process.env.COSYVOICE_ENV_ARCHIVE_CPU || 'CosyVoice_Env_CPU.7z';
 // Converted OpenVINO graphs (2.7 GB). Separate from the .pt drop because the two
 // engines are alternatives, not a superset: a torch user should not pay for the
 // IR files and an iGPU user should not pay for 5 GB of PyTorch weights.
@@ -1155,7 +1160,7 @@ async function readUpdateManifest(): Promise<{
 
 ipcMain.handle('updater:check', () => readUpdateManifest());
 
-ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov' | 'app-update'; variant?: ModelVariant }) => {
+ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'env-cpu' | 'ov' | 'app-update'; variant?: ModelVariant }) => {
   if (dlJob?.isRunning) return { ok: false, message: '已有下载任务在进行' };
   const job = opts?.job;
   if (job === 'models') {
@@ -1184,21 +1189,24 @@ ipcMain.handle('dl:start', async (_e, opts: { job: 'models' | 'env-gpu' | 'ov' |
     if (r.ok) void restartServer();
     return r;
   }
-  if (job === 'env-gpu') {
-    if (!ENV_REPO) return { ok: false, message: 'GPU 加速包尚未托管，请先配置托管地址' };
+  if (job === 'env-gpu' || job === 'env-cpu') {
+    const kind: 'gpu' | 'cpu' = job === 'env-gpu' ? 'gpu' : 'cpu';
+    const archiveName = job === 'env-gpu' ? ENV_ARCHIVE : ENV_ARCHIVE_CPU;
+    const sizeHint = job === 'env-gpu' ? '约 2.3 GB' : '约 1 GB';
+    if (!ENV_REPO) return { ok: false, message: `${kind === 'gpu' ? 'GPU' : 'CPU'} 环境包尚未托管，请先配置托管地址` };
     const dlDir = path.join(process.env.LOCALAPPDATA || '', 'CosyVoiceStudio', 'env-download');
     dlJob = new RepoDownloader(
-      { job: 'env-gpu', kind: 'models' as RepoKind, repo: ENV_REPO, dest: dlDir, only: [ENV_ARCHIVE] },
+      { job, kind: 'models' as RepoKind, repo: ENV_REPO, dest: dlDir, only: [archiveName] },
       sendDl,
     );
     const r = await dlJob.run();
     if (!r.ok) return r;
-    const archive = path.join(dlDir, ENV_ARCHIVE);
+    const archive = path.join(dlDir, archiveName);
     sendDl({
-      job: 'env-gpu', phase: 'extract', percent: 100, doneBytes: 0, totalBytes: 0,
-      speed: 0, etaSec: 0, file: ENV_ARCHIVE, fileIndex: 1, fileCount: 1, message: '正在解压推理环境',
+      job, phase: 'extract', percent: 100, doneBytes: 0, totalBytes: 0,
+      speed: 0, etaSec: 0, file: `${archiveName} (${sizeHint})`, fileIndex: 1, fileCount: 1, message: '正在解压推理环境',
     });
-    const res = await installEnv(archive, 'gpu');
+    const res = await installEnv(archive, kind);
     if (res.ok) fs.rmSync(archive, { force: true });
     // No restart here: the new env only activates after an app relaunch anyway,
     // so booting the backend now would be thrown away. The renderer raises the

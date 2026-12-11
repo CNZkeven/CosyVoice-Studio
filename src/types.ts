@@ -158,7 +158,7 @@ export interface WindowStudio {
   disk(target?: string): Promise<{ ok: boolean; free: number; total: number; message?: string }>;
 }
 
-export type DlJob = 'models' | 'env-gpu' | 'ov' | 'app-update';
+export type DlJob = 'models' | 'env-gpu' | 'env-cpu' | 'ov' | 'app-update';
 export type ModelVariant = 'lite' | 'full' | 'ov';
 
 export type DlPhase = 'listing' | 'download' | 'verify' | 'extract' | 'done' | 'error' | 'paused';

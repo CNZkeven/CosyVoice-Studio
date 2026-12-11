@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, Gauge, HardDrive, Pause, Play, TriangleAlert, X, Cpu } from 'lucide-react';
-import type { DlProgress, ModelVariant } from '../types';
+import type { DlProgress, DlJob, ModelVariant } from '../types';
 
 const GB = 1024 ** 3;
 
@@ -23,10 +23,11 @@ function fmtEta(sec: number): string {
 }
 
 /**
- * First-run setup: the installer ships the app + a CPU env but no weights
- * (9 GB), so a new machine has to pull the model before it can speak. This
- * dialog owns that one job — pick a size, watch the bar, restart the backend —
- * and can be dismissed, in which case the app simply stays in model-less mode.
+ * First-run setup: since 0.3.62 the installer ships neither an env nor weights,
+ * so a new machine has to pull a CPU/GPU inference env (backend cannot even
+ * boot model-less without it) and then the model. This dialog owns that job —
+ * pick a size, watch the bar, restart the backend — and can be dismissed, in
+ * which case the app simply stays in model-less mode.
  */
 export function SetupWizard() {
   const [open, setOpen] = useState(false);
@@ -41,7 +42,20 @@ export function SetupWizard() {
   const [error, setError] = useState('');
   const [gpuNote, setGpuNote] = useState('');
   const [doneNote, setDoneNote] = useState('');
+  // null = still probing; false = no env anywhere (fresh 0.3.62+ install),
+  // true = an env (downloaded, imported or legacy-bundled) already works
+  const [envAny, setEnvAny] = useState<boolean | null>(null);
   const startedRef = useRef(false);
+  // the job the progress bar is currently on — the resume button and the
+  // "which step comes last" check both need it without re-rendering
+  const curJobRef = useRef<DlJob>('models');
+  const lastJobRef = useRef<string>('models');
+
+  const loadEnvAny = () => {
+    void window.studio?.backend.status().then((s) => {
+      setEnvAny(!!(s.gpuInstalled || s.cpuInstalled));
+    });
+  };
 
   // Decide visibility once: only machines without weights get the wizard.
   useEffect(() => {
@@ -61,10 +75,13 @@ export function SetupWizard() {
         else setVariant('ov');
       });
       void bridge.disk().then((d) => d.ok && setFree(d.free));
+      loadEnvAny();
     });
     bridge.dl.onProgress((p) => {
       setProg(p);
-      if (p.phase === 'done') setStep(p.job === 'models' ? (wantGpuRef.current && gpuCudaRef.current ? 'gpu' : 'done') : 'done');
+      // begin() drives the steps while it is running; this only has to handle
+      // background completions, and only when the *final* job lands
+      if (p.phase === 'done' && p.job === lastJobRef.current) setStep('done');
     });
     // the settings page offers a "在线下载" entry so a dismissed wizard is not
     // the end of the road for a machine that still has no weights
@@ -78,22 +95,21 @@ export function SetupWizard() {
       });
       void bridge.gpu().then((g) => { setGpu(g); if (g.cuda) setWantGpu(true); else setVariant('ov'); });
       void bridge.disk().then((d) => d.ok && setFree(d.free));
+      loadEnvAny();
     };
     window.addEventListener('cosy:setup', reopen);
     return () => window.removeEventListener('cosy:setup', reopen);
   }, []);
 
-  // refs so the progress listener (registered once) sees current choices
-  const wantGpuRef = useRef(wantGpu);
-  const gpuCudaRef = useRef(false);
-  wantGpuRef.current = wantGpu;
-  gpuCudaRef.current = !!gpu?.cuda;
-
   const needBytes = useMemo(() => {
     if (!plan) return 0;
     const model = variant === 'full' ? plan.full : variant === 'ov' ? (plan.ov || 0) : plan.lite;
-    return model + (wantGpu && gpu?.cuda ? 2.5 * GB : 0);
-  }, [plan, variant, wantGpu, gpu]);
+    // no env anywhere yet: the archive comes down before the weights
+    const env = envAny === false ? (wantGpu && gpu?.cuda ? 2.5 * GB : 0.25 * GB) : 0;
+    // env already present (legacy install): the GPU pack is a post-model add-on
+    const gpuPack = envAny === true && wantGpu && gpu?.cuda ? 2.5 * GB : 0;
+    return model + env + gpuPack;
+  }, [plan, variant, wantGpu, gpu, envAny]);
 
   const enough = free === 0 || free > needBytes * 1.1;
 
@@ -103,23 +119,42 @@ export function SetupWizard() {
     startedRef.current = true;
     setError('');
     setStep('down');
+
+    // A fresh 0.3.62+ install has no env at all — the backend cannot even boot
+    // model-less, so the env archive comes down before the weights.
+    if (envAny === false) {
+      curJobRef.current = wantGpu && gpu?.cuda ? 'env-gpu' : 'env-cpu';
+      const e = await bridge.dl.start(curJobRef.current);
+      if (!e.ok) {
+        // a pause is not a failure: the job keeps its .part files and the
+        // resume button starts the same run again
+        if (e.message === '已暂停') return;
+        setError(e.message || '环境包下载失败');
+        setStep('intro');
+        startedRef.current = false;
+        return;
+      }
+    }
+
+    curJobRef.current = variant === 'ov' ? 'ov' : 'models';
     const r = variant === 'ov'
       ? await bridge.dl.start('ov')
       : await bridge.dl.start('models', variant);
     if (!r.ok) {
-      // a pause is not a failure: the job keeps its .part files and the
-      // resume button starts the same run again
       if (r.message === '已暂停') return;
       setError(r.message || '下载失败');
       setStep('intro');
       startedRef.current = false;
       return;
     }
-    if (wantGpu && gpu?.cuda && variant !== 'ov') {
+    if (wantGpu && gpu?.cuda && variant !== 'ov' && envAny === true) {
+      // an env already existed (legacy install): GPU pack stays the add-on it was
       setStep('gpu');
+      curJobRef.current = 'env-gpu';
       const g = await bridge.dl.start('env-gpu');
       if (!g.ok) setGpuNote(g.message || 'GPU 加速包安装失败，将使用 CPU 运行');
     }
+    lastJobRef.current = curJobRef.current;
     setStep('done');
     setDoneNote('');
     // main restarts the backend itself once the weights land (it has to: the
@@ -130,7 +165,6 @@ export function SetupWizard() {
   if (!open) return null;
 
   const pct = Math.max(0, Math.min(100, prog?.percent || 0));
-  const onModelPhase = step === 'down';
 
   return (
     <div className="ovl-mask setup-ovl" role="dialog" aria-modal="true" aria-label="首次启动准备">
@@ -143,10 +177,11 @@ export function SetupWizard() {
           <>
             <div className="setup-head">
               <span className="setup-badge">首次启动</span>
-              <h2>先准备语音模型</h2>
+              <h2>先准备推理环境</h2>
               <p>
-                安装包只带运行环境，模型权重（约 2.7–9 GB）需要从 ModelScope 下载一次。
-                下载支持断点续传，中断后重开会接着下。
+                {envAny === false
+                  ? '安装包不再内置运行环境：推理环境与模型权重都从 ModelScope 下载一次。下载支持断点续传，中断后重开会接着下。'
+                  : '安装包只带运行环境，模型权重（约 2.7–9 GB）需要从 ModelScope 下载一次。下载支持断点续传，中断后重开会接着下。'}
               </p>
             </div>
 
@@ -161,7 +196,7 @@ export function SetupWizard() {
                     <b>OpenVINO</b>
                     {plan?.ov ? <em>{fmtGb(plan.ov)}</em> : null}
                   </span>
-                  <span className="setup-opt-desc">体积最小，走内置的 OpenVINO 引擎；没有 NVIDIA 显卡时推荐。个别句子语速可能偏慢。</span>
+                  <span className="setup-opt-desc">体积最小，走 OpenVINO 引擎；没有 NVIDIA 显卡时推荐。个别句子语速可能偏慢。</span>
                 </button>
                 <button
                   className={`setup-opt ${variant === 'lite' ? 'on' : ''}`}
@@ -198,6 +233,19 @@ export function SetupWizard() {
                   </span>
                 </div>
                 <div className="setup-row">
+                  <Cpu size={16} />
+                  <span className="setup-row-k">推理环境</span>
+                  <span className="setup-row-v">
+                    {envAny === null
+                      ? '检测中…'
+                      : envAny
+                        ? '已就绪，无需下载'
+                        : wantGpu && gpu?.cuda
+                          ? '待下载 GPU 加速包（约 2.3 GB）'
+                          : '待下载 CPU 环境包（约 210 MB）'}
+                  </span>
+                </div>
+                <div className="setup-row">
                   <HardDrive size={16} />
                   <span className="setup-row-k">剩余空间</span>
                   <span className={`setup-row-v ${enough ? '' : 'bad'}`}>
@@ -218,10 +266,17 @@ export function SetupWizard() {
             {gpu?.cuda && (
               <label className="setup-check">
                 <input type="checkbox" checked={wantGpu} onChange={(e) => setWantGpu(e.target.checked)} />
-                <span>
-                  同时下载 <b>GPU 加速包</b>（约 2.3 GB，解压后 7.7 GB）
-                  <em>不下载也能用，只是合成会慢 5–10 倍</em>
-                </span>
+                {envAny === false ? (
+                  <span>
+                    使用 <b>GPU 加速包</b>作为推理环境（约 2.3 GB，含 CUDA 加速与完整 OpenVINO）
+                    <em>不选则下载 CPU 环境包（约 210 MB），合成会慢 5–10 倍</em>
+                  </span>
+                ) : (
+                  <span>
+                    同时下载 <b>GPU 加速包</b>（约 2.3 GB，解压后 7.7 GB）
+                    <em>不下载也能用，只是合成会慢 5–10 倍</em>
+                  </span>
+                )}
               </label>
             )}
 
@@ -243,8 +298,12 @@ export function SetupWizard() {
         {(step === 'down' || step === 'gpu') && (
           <>
             <div className="setup-head">
-              <span className="setup-badge">{step === 'gpu' ? 'GPU 加速包' : '下载模型'}</span>
-              <h2>{paused ? '已暂停' : step === 'gpu' ? '正在安装 GPU 环境' : '正在下载'}</h2>
+              <span className="setup-badge">
+                {step === 'gpu' ? 'GPU 加速包'
+                  : prog?.job === 'env-cpu' || prog?.job === 'env-gpu' ? '推理环境'
+                  : '下载模型'}
+              </span>
+              <h2>{paused ? '已暂停' : step === 'gpu' ? '正在安装 GPU 环境' : prog?.job === 'env-cpu' || prog?.job === 'env-gpu' ? '正在下载推理环境' : '正在下载'}</h2>
               <p>
                 {prog?.message ||
                   (prog?.phase === 'listing' ? '正在获取文件清单…' : '正在传输…')}
@@ -277,7 +336,7 @@ export function SetupWizard() {
                   onClick={() => {
                     setPaused(false);
                     // resume = start again; finished files are skipped by size+hash
-                    void window.studio?.dl.start(onModelPhase ? 'models' : 'env-gpu', variant);
+                    void window.studio?.dl.start(curJobRef.current, variant);
                   }}
                 >
                   <Play size={16} /> 继续
@@ -308,10 +367,19 @@ export function SetupWizard() {
             <div className="setup-rows">
               <div className="setup-row">
                 <Check size={16} />
+                <span className="setup-row-k">推理环境</span>
+                <span className="setup-row-v">
+                  {envAny === false
+                    ? (wantGpu && gpu?.cuda ? 'GPU 加速包已安装' : 'CPU 环境包已安装')
+                    : '已就绪'}
+                </span>
+              </div>
+              <div className="setup-row">
+                <Check size={16} />
                 <span className="setup-row-k">模型</span>
                 <span className="setup-row-v">{variant === 'full' ? '完整版已安装' : variant === 'ov' ? 'OpenVINO 模型已安装' : '精简版已安装'}</span>
               </div>
-              {gpu?.cuda && (
+              {gpu?.cuda && envAny === true && (
                 <div className="setup-row">
                   <Check size={16} />
                   <span className="setup-row-k">GPU 环境</span>

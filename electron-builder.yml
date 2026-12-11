@@ -20,28 +20,10 @@ extraResources:
     to: backend/cosyvoice
   - from: backend-stage/third_party
     to: backend/third_party
-  # CPU inference env, bundled so a fresh install can talk to the backend before
-  # anything is downloaded (that is what makes the first-run wizard possible).
-  # GPU env stays a download: 7.7 GB raw / 2.3 GB compressed is past what the
-  # 32-bit NSIS payload handles comfortably.
-  # 只带走运行时真正要的东西：.lib / .h 是链接期与编译期产物（torch 一家就 867 MB
-  # 的 *.lib、9400 个头文件），Python 永远不会 import 它们。裁掉后安装包少约 900 MB、
-  # 少 9500 个文件，安装时间随之减半（详见 scripts/patch-nsis.cjs 的注释）。
-  - from: backend-stage-cpu/python
-    to: backend-cpu/python
-    filter:
-      - "**/*"
-      - "!**/*.lib"
-      - "!**/*.pdb"
-      - "!**/*.exp"
-      - "!**/include/**"
-  - from: backend-stage-cpu/site-packages
-    to: backend-cpu/site-packages
-    filter:
-      - "**/*"
-      - "!**/*.lib"
-      - "!**/*.pdb"
-      - "!**/include/**"
+  # CPU env is NOT bundled any more (since 0.3.62): it downloads from ModelScope
+  # like the GPU drop (CosyVoice_Env_CPU.7z), which trims roughly 200 MB off the
+  # installer and lets users uninstall it. resolveBackend() still accepts a
+  # legacy resources/backend-cpu copy from installs made before 0.3.62.
 win:
   target: nsis
   icon: build/icon.ico

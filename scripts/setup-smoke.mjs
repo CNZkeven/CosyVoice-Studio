@@ -213,6 +213,71 @@ const narrow = await evaluate(`(() => {
 check('narrow window keeps the card inside the viewport', narrow && narrow.w <= narrow.vw - 24, narrow ? `${narrow.w}/${narrow.vw}` : 'no card');
 await shot('setup-4-narrow.png');
 
+const NARROW_DONE = results.length;
+const failedNarrow = () => results.slice(NARROW_DONE).filter((r) => !r.ok);
+
+// ---- fresh-install scenario: no env anywhere -------------------------------
+// The stub above describes a legacy install (cpuBundled: true). A 0.3.62+ box
+// has neither env-gpu nor env-cpu, so the wizard must pull an env archive
+// BEFORE the weights — the backend cannot even boot model-less without it.
+await send('Page.navigate', { url: 'about:blank' });
+await sleep(300);
+const STUB_FRESH = STUB
+  .replace('cpuInstalled: true, cpuBundled: true', 'cpuInstalled: false, cpuBundled: false, cpuDownloaded: false')
+  .replace('cuda: true', 'cuda: false')
+  .replace("gpu: async () => ({ name: 'NVIDIA GeForce RTX 4070', cuda: false, vramMb: 12282 })",
+           "gpu: async () => ({ name: 'Intel(R) Arc(TM) Graphics', cuda: false, vramMb: 0 })")
+  .replace(
+    "start: () => new Promise((res) => { finish = () => res({ ok: true, message: '下载完成' }); })",
+    "start: (job) => { window.__jobs.push(job); return new Promise((res) => { finish = () => res({ ok: true, message: '下载完成' }); }); }",
+  )
+  .replace('window.__prog = (p) => progressCb && progressCb(p);', 'window.__jobs = [];\n  window.__prog = (p) => progressCb && progressCb(p);');
+await send('Page.addScriptToEvaluateOnNewDocument', { source: STUB_FRESH });
+await send('Page.navigate', { url: PAGE_URL });
+await sleep(1800);
+
+const freshIntro = await evaluate(`(() => {
+  const rows = [...document.querySelectorAll('.setup-row')].map(r => r.textContent.trim());
+  return {
+    rows,
+    gpuCheck: !!document.querySelector('.setup-check'),
+    variant: document.querySelector('.setup-opt.on')?.textContent.trim() || '',
+  };
+})()`);
+check('fresh box: env row says download needed',
+  freshIntro.rows.some((r) => r.includes('待下载 CPU 环境包')), freshIntro.rows.join(' / '));
+check('fresh box: no GPU checkbox without CUDA', !freshIntro.gpuCheck);
+check('fresh box: OpenVINO tier auto-picked', freshIntro.variant.startsWith('OpenVINO'), freshIntro.variant);
+await shot('setup-5-fresh-intro.png');
+
+await evaluate(`(() => { document.querySelector('.btn-primary').click(); return true; })()`);
+await sleep(400);
+const jobs = await evaluate(`window.__jobs`);
+check('fresh box: env-cpu download starts before models', jobs && jobs[0] === 'env-cpu', JSON.stringify(jobs));
+await evaluate(`(() => { window.__prog({ job:'env-cpu', phase:'download', percent: 10, doneBytes: 21*1024**2, totalBytes: 210*1024**2, speed: 12*1024**2, etaSec: 16, file: 'CosyVoice_Env_CPU.7z', fileIndex: 1, fileCount: 1 }); return true; })()`);
+await sleep(250);
+const freshDown = await evaluate(`(() => {
+  return {
+    badge: document.querySelector('.setup-badge')?.textContent.trim() || '',
+    h2: document.querySelector('.setup-head h2')?.textContent.trim() || '',
+  };
+})()`);
+check('fresh box: env phase labeled', freshDown.badge === '推理环境' && freshDown.h2.includes('推理环境'), `${freshDown.badge} / ${freshDown.h2}`);
+await shot('setup-6-fresh-env.png');
+// land the env, then the model — wizard should reach done with both rows
+await evaluate(`(() => { window.__prog({ job:'env-cpu', phase:'done', percent: 100, doneBytes: 210*1024**2, totalBytes: 210*1024**2, speed: 0, etaSec: 0, file: '', fileIndex: 1, fileCount: 1 }); window.__finish(); return true; })()`);
+await sleep(400);
+await evaluate(`(() => { window.__prog({ job:'ov', phase:'done', percent: 100, doneBytes: 2.66*1024**3, totalBytes: 2.66*1024**3, speed: 0, etaSec: 0, file: '', fileIndex: 1, fileCount: 1 }); window.__finish(); return true; })()`);
+await sleep(400);
+const freshDone = await evaluate(`(() => {
+  const rows = [...document.querySelectorAll('.setup-row')].map(r => r.textContent.trim());
+  return { rows, h2: document.querySelector('.setup-head h2')?.textContent.trim() || '' };
+})()`);
+check('fresh box: done shows env + model rows',
+  freshDone.h2.includes('开始用') && freshDone.rows.some((r) => r.includes('CPU 环境包已安装')) && freshDone.rows.some((r) => r.includes('OpenVINO 模型已安装')),
+  JSON.stringify(freshDone));
+await shot('setup-7-fresh-done.png');
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
 if (failed.length) process.exit(1);
