@@ -1,0 +1,20 @@
+{
+  "id": "jcx",
+  "name": "姬辰星",
+  "tags": [
+    "中文",
+    "女",
+    "尘白"
+  ],
+  "hue": 241,
+  "art": "rings",
+  "cat": "hot",
+  "mode": "cross_lingual",
+  "instruct": "",
+  "prompt_text": "开弓没有回头箭，分析员，我准备好了。箭矢已备，随时待发。奖励？那，你可以再靠近我一些吗？天命？不，你才是我命运的唯一道标。",
+  "sample_rate": 24000,
+  "duration": 23.71,
+  "plays": "",
+  "source": "preset",
+  "created_at": 1796938801
+}

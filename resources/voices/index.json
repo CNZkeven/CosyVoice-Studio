@@ -73,5 +73,25 @@
     "id": "hyd",
     "name": "火药桶",
     "cat": "emo"
+  },
+  {
+    "id": "jqr",
+    "name": "井芹仁菜",
+    "cat": "lang"
+  },
+  {
+    "id": "jcx",
+    "name": "姬辰星",
+    "cat": "hot"
+  },
+  {
+    "id": "kxy",
+    "name": "凯茜娅",
+    "cat": "hot"
+  },
+  {
+    "id": "akx",
+    "name": "安卡希雅",
+    "cat": "hot"
   }
 ]

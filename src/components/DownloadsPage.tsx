@@ -484,7 +484,7 @@ export function DownloadsPage() {
                 <>
                   <span className="st-env-badge ok">已安装</span>
                   <button className="cs-ghost sm" disabled={modelBusy} onClick={() => void uninstallModels()}>
-                    卸载模型
+                    卸载
                   </button>
                 </>
               ) : (

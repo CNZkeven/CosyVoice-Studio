@@ -1,0 +1,20 @@
+{
+  "id": "kxy",
+  "name": "凯茜娅",
+  "tags": [
+    "中文",
+    "女",
+    "尘白"
+  ],
+  "hue": 72,
+  "art": "rings",
+  "cat": "hot",
+  "mode": "cross_lingual",
+  "instruct": "",
+  "prompt_text": "还需要自我介绍吗？凯希亚克莱因，仅此而已。一箭穿心。掀起一场风暴吧。过于简单了，哼。就当是热热身吧。争先恐后的奔向地狱吗？哼，勇气可嘉。就这？",
+  "sample_rate": 24000,
+  "duration": 29.76,
+  "plays": "",
+  "source": "preset",
+  "created_at": 1796939352
+}
